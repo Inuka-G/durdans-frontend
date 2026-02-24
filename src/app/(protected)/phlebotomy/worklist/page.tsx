@@ -117,9 +117,14 @@ export default function PhlebotomyWorklistPage() {
                                         </span>
                                     </td>
                                     <td className="px-4 py-3 text-right">
-                                        <button onClick={() => alert(`Collection started for ${sample.sampleId}`)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors">
-                                            <span className="material-icons text-sm mr-1 align-middle">play_arrow</span>Collect
-                                        </button>
+                                        <div className="flex justify-end gap-2">
+                                            <button onClick={() => alert(`Collection started for ${sample.sampleId}`)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors">
+                                                <span className="material-icons text-sm mr-1 align-middle">play_arrow</span>Collect
+                                            </button>
+                                            <button onClick={() => alert(`Rejected ${sample.sampleId}`)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors">
+                                                <span className="material-icons text-sm mr-1 align-middle">cancel</span>Reject
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))}

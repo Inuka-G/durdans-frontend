@@ -17,7 +17,7 @@ export default function QCDashboardPage() {
             {/* Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
-                    { label: 'Total QC Runs', value: MOCK_QC_RUNS.length, icon: 'monitoring', color: 'blue' },
+                    { label: 'Total QC Runs', value: MOCK_QC_RUNS.length, icon: 'assessment', color: 'blue' },
                     { label: 'Passed', value: passCount, icon: 'check_circle', color: 'emerald' },
                     { label: 'Warnings', value: warnCount, icon: 'warning', color: 'amber' },
                     { label: 'Failures', value: failCount, icon: 'cancel', color: 'red' },

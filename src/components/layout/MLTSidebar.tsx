@@ -9,7 +9,7 @@ const testingItems = [
 ];
 
 const toolsItems = [
-    { name: "QC Dashboard", icon: "monitoring", href: "/mlt/qc-dashboard", iconColor: "text-violet-600", iconBg: "bg-violet-100" },
+    { name: "QC Dashboard", icon: "assessment", href: "/mlt/qc-dashboard", iconColor: "text-violet-600", iconBg: "bg-violet-100" },
     { name: "Instruments", icon: "biotech", href: "/mlt/instruments", iconColor: "text-amber-600", iconBg: "bg-amber-100" },
 ];
 
