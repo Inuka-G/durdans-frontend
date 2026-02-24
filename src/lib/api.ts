@@ -64,7 +64,7 @@ export const createPatient = async (data: Partial<Patient>) => {
         email: data.email || undefined,
         homeNumber: data.alternatePhone ? data.alternatePhone.replace(/\s+/g, '') : undefined,
         address: data.address || 'N/A',
-        branchCode: data.branchCode || 'BR001',
+        branchCode: data.branchCode,
         contactPersonName: data.contactPersonName,
         contactPersonPhone: data.contactPersonPhone ? data.contactPersonPhone.replace(/\s+/g, '') : undefined
     };
@@ -157,6 +157,10 @@ export const downloadPatientDocument = async (patientCode: string, documentId: s
     return response.data; // This returns the presigned URL string
 };
 
+export const deletePatientDocument = async (patientCode: string, documentId: string) => {
+    await axiosInstance.delete(`/api/v1/patients/${patientCode}/documents/${documentId}`);
+};
+
 export const getDashboardStatistics = async (branchCode?: string) => {
     const params = branchCode ? { branchCode } : {};
     const response = await axiosInstance.get('/api/v1/patients/statistics', { params });
@@ -203,10 +207,40 @@ export interface NavItem {
 
 export interface AppMetadata {
     currentBranchName: string;
+    currentBranchCode: string;
     navItems: NavItem[];
 }
 
 export const getMetadata = async () => {
     const response = await axiosInstance.get('/api/v1/metadata');
     return response.data as AppMetadata;
+};
+
+// --- Audit Logs ---
+
+export interface AuditLog {
+    id: string;
+    action: string;
+    entityType: string;
+    entityId?: string;
+    patientCode?: string;
+    performedBy: string;
+    branchCode: string;
+    ipAddress?: string;
+    timestamp: string;
+    details?: string;
+}
+
+export interface AuditLogPage {
+    content: AuditLog[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+}
+
+export const getAuditLogs = async (params?: Record<string, unknown>) => {
+    const response = await axiosInstance.get('/api/v1/audit-logs', { params });
+    return response.data as AuditLogPage;
 };

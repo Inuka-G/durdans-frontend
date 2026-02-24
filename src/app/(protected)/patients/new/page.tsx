@@ -84,8 +84,8 @@ export default function PatientRegistrationPage() {
     };
 
     return (
-        <div className="max-w-5xl mx-auto px-4 py-8">
-            <div className="mb-6">
+        <div className="max-w-5xl mx-auto">
+            <div className="mb-4">
                 <nav className="flex text-xs font-medium text-slate-400 mb-2 gap-2 items-center">
                     <Link className="hover:text-primary transition-colors" href="/patients">Patient Management</Link>
                     <span className="material-icons text-[10px]">chevron_right</span>
@@ -102,10 +102,10 @@ export default function PatientRegistrationPage() {
                 </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Basic Info */}
-                    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <h2 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2 pb-3 border-b border-slate-100">
                             <span className="material-icons text-primary text-xl">account_circle</span>
                             Basic Information
@@ -198,7 +198,7 @@ export default function PatientRegistrationPage() {
                     </div>
 
                     {/* Contact Details */}
-                    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <h2 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2 pb-3 border-b border-slate-100">
                             <span className="material-icons text-primary text-xl">contact_phone</span>
                             Contact Details
@@ -266,9 +266,9 @@ export default function PatientRegistrationPage() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 gap-4">
                     {/* Document Upload */}
-                    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <h2 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2 pb-3 border-b border-slate-100">
                             <span className="material-icons text-primary text-xl">upload_file</span>
                             Document Upload (Optional)
@@ -331,34 +331,10 @@ export default function PatientRegistrationPage() {
                         </div>
                     </div>
 
-                    {/* Tips / Info */}
-                    <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 border-dashed flex flex-col justify-center">
-                        <div className="flex items-start gap-4">
-                            <div className="p-2 bg-white rounded-lg text-primary shadow-sm">
-                                <span className="material-icons">info</span>
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-slate-900">Registration Tips</h3>
-                                <ul className="text-xs text-slate-500 mt-2 space-y-2">
-                                    <li className="flex gap-2">
-                                        <span className="text-primary font-bold">•</span>
-                                        Ensure the full name matches the legal documents.
-                                    </li>
-                                    <li className="flex gap-2">
-                                        <span className="text-primary font-bold">•</span>
-                                        Double check the phone number for SMS notifications.
-                                    </li>
-                                    <li className="flex gap-2">
-                                        <span className="text-primary font-bold">•</span>
-                                        Document upload can be skipped and completed later from profile.
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
+
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-200">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
                     <Link
                         href="/patients"
                         className="px-6 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-all"
@@ -380,13 +356,7 @@ export default function PatientRegistrationPage() {
                 </div>
             </form>
 
-            <div className="mt-12 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                <p>© 2023 Durdans Hospital. All Rights Reserved.</p>
-                <div className="flex gap-6">
-                    <a className="hover:text-primary transition-colors" href="#">Help Center</a>
-                    <a className="hover:text-primary transition-colors" href="#">Privacy Policy</a>
-                </div>
-            </div>
+
         </div>
     );
 }
