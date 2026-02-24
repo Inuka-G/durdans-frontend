@@ -8,6 +8,9 @@ import OrdersBillingSidebar from "@/components/layout/OrdersBillingSidebar";
 import PhlebotomySidebar from "@/components/layout/PhlebotomySidebar";
 import ReceptionSidebar from "@/components/layout/ReceptionSidebar";
 import MLTSidebar from "@/components/layout/MLTSidebar";
+import SeniorMLTSidebar from "@/components/layout/SeniorMLTSidebar";
+import DoctorSidebar from "@/components/layout/DoctorSidebar";
+import DispatchSidebar from "@/components/layout/DispatchSidebar";
 import TopNav from "@/components/layout/TopNav";
 
 function SidebarForRoute({ pathname }: { pathname: string }) {
@@ -15,6 +18,9 @@ function SidebarForRoute({ pathname }: { pathname: string }) {
     if (pathname.startsWith("/phlebotomy")) return <PhlebotomySidebar />;
     if (pathname.startsWith("/reception")) return <ReceptionSidebar />;
     if (pathname.startsWith("/mlt")) return <MLTSidebar />;
+    if (pathname.startsWith("/verification")) return <SeniorMLTSidebar />;
+    if (pathname.startsWith("/clinical")) return <DoctorSidebar />;
+    if (pathname.startsWith("/dispatch")) return <DispatchSidebar />;
     return <Sidebar />;
 }
 

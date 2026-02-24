@@ -1,4 +1,9 @@
-import type { Priority, SampleStatus, Sample, CollectionHistoryEntry, LabelItem, Supply, AccessioningLogEntry, QCRun, Instrument, TestResult, BarcodeSearchResult } from '@/types/sample-lifecycle';
+import type {
+    Priority, SampleStatus, Sample, CollectionHistoryEntry, LabelItem,
+    Supply, AccessioningLogEntry, QCRun, Instrument, TestResult,
+    BarcodeSearchResult, PendingVerificationSample, InstrumentBatch,
+    ValidationSample, DispatchReport, DeliveryRecord, FailedDelivery
+} from '@/types/sample-lifecycle';
 
 // ==========================================
 // STATUS / PRIORITY COLORS
@@ -180,4 +185,52 @@ export const MOCK_INSTRUMENTS: Instrument[] = [
     { id: 'i2', name: 'Cobas c501', type: 'Chemistry Analyser', model: 'c501', serial: 'COB-2020-3312', status: 'online', lastSync: '5 mins ago', testsToday: 98, location: 'Biochemistry Lab — Bench 2', qcStatus: 'FAIL' },
     { id: 'i3', name: 'BioMérieux VITEK 2', type: 'Microbiology ID/AST', model: 'VITEK 2', serial: 'VIT-2022-0091', status: 'offline', lastSync: '45 mins ago', testsToday: 12, location: 'Microbiology Lab — Bench 4', qcStatus: 'PASS' },
     { id: 'i4', name: 'Cobas e411', type: 'Immunoassay Analyser', model: 'e411', serial: 'COB-2019-5521', status: 'busy', lastSync: '1 min ago', testsToday: 64, location: 'Immunology Lab — Bench 3', qcStatus: 'WARN' },
+];
+
+// ==========================================
+// MOCK DATA – SENIOR MLT, DOCTOR, DISPATCH
+// ==========================================
+
+export const mockPendingSamples: PendingVerificationSample[] = [
+    { id: "1", sampleId: "DH-LAB-9921", patientName: "Johnathan Doe", patientId: "PID-44571", testType: "Full Blood Count", mltName: "Kumara S.", qcStatus: "PASS", flag: "NORMAL", urgency: "ROUTINE", timeElapsed: "14 mins", verificationStatus: "PENDING" },
+    { id: "2", sampleId: "DH-LAB-9925", patientName: "Sarah Wickramasinghe", patientId: "PID-38823", testType: "HbA1c Glycated Hemoglobin", mltName: "Sanduni F.", qcStatus: "PASS", flag: "HIGH", urgency: "STAT", timeElapsed: "22 mins", verificationStatus: "PENDING" },
+    { id: "3", sampleId: "DH-LAB-9928", patientName: "Nimal Rajakaruna", patientId: "PID-40379", testType: "Lipid Profile", mltName: "Kumara S.", qcStatus: "PASS", flag: "NORMAL", urgency: "ROUTINE", timeElapsed: "38 mins", verificationStatus: "PENDING" },
+    { id: "4", sampleId: "DH-LAB-9930", patientName: "Amara Fernado", patientId: "PID-33542", testType: "Creatinine Serum", mltName: "Sanduni F.", qcStatus: "PASS", flag: "HIGH", urgency: "STAT", timeElapsed: "45 mins", verificationStatus: "RETURNED", returnReason: "Sample was hemolyzed. Please re-collect and re-run the test before resubmitting.", returnedBy: "Dr. Aritha Perera", returnedAt: "10:41 AM" },
+    { id: "5", sampleId: "DH-LAB-9932", patientName: "M. R. Mohamed", patientId: "PID-38812", testType: "CRP Quantitative", mltName: "Prasad L.", qcStatus: "PASS", flag: "NORMAL", urgency: "ROUTINE", timeElapsed: "52 mins", verificationStatus: "RETURNED", returnReason: "Critical WBC elevation requires repeat verification with fresh sample. Leukocyte aggregation noted.", returnedBy: "Dr. Aritha Perera", returnedAt: "11:15 AM" },
+];
+
+export const mockValidationSamples: ValidationSample[] = [
+    { id: "1", sampleId: "S-2024-0982", patientName: "John Doe", patientInitials: "JD", patientAge: "45y", patientGender: "M", patientIdNo: "ID-882910", testType: "Full Blood Count (FBC)", department: "HEMATOLOGY", status: "CRITICAL_FLAG", urgency: "STAT", timeElapsed: "22 mins" },
+    { id: "2", sampleId: "S-2024-0985", patientName: "Sarah Miller", patientInitials: "SM", patientAge: "32y", patientGender: "F", patientIdNo: "ID-772154", testType: "HbA1c Glycated Hemoglobin", department: "BIOCHEMISTRY", status: "PENDING", urgency: "ROUTINE", timeElapsed: "45 mins" },
+    { id: "3", sampleId: "S-2024-0988", patientName: "Robert Brown", patientInitials: "RB", patientAge: "61y", patientGender: "M", patientIdNo: "ID-903233", testType: "Lipid Profile", department: "BIOCHEMISTRY", status: "ABNORMAL", urgency: "ROUTINE", timeElapsed: "1h 12m" },
+    { id: "4", sampleId: "S-2024-1002", patientName: "Lisa Wong", patientInitials: "LW", patientAge: "28y", patientGender: "F", patientIdNo: "ID-554321", testType: "C-Reactive Protein (CRP)", department: "IMMUNOLOGY", status: "PENDING", urgency: "ROUTINE", timeElapsed: "1h 45m" },
+    { id: "5", sampleId: "S-2024-1005", patientName: "Michael Taylor", patientInitials: "MT", patientAge: "52y", patientGender: "M", patientIdNo: "ID-103093", testType: "Troponin T", department: "BIOCHEMISTRY", status: "CRITICAL_FLAG", urgency: "STAT", timeElapsed: "2h 10m" },
+];
+
+export const mockDispatchReports: DispatchReport[] = [
+    { id: "1", reportId: "REP-2023-9901", patientName: "Anura Kumara Jayantha", patientId: "DH-88897", testName: "Full Blood Count (FBC)", authorizedDate: "Oct 25, 2023", authorizedTime: "09:42 AM", deliveryMethods: ["EMAIL", "PRINT", "PORTAL"], status: "PENDING" },
+    { id: "2", reportId: "REP-2023-9902", patientName: "Dilhani Perera", patientId: "DH-85002", testName: "Lipid Profile", authorizedDate: "Oct 25, 2023", authorizedTime: "09:15 AM", deliveryMethods: ["PRINT", "EMAIL"], status: "DELIVERED" },
+    { id: "3", reportId: "REP-2023-9899", patientName: "Shirani K.", patientId: "DH-85443", testName: "HbA1c / Glycated Hb", authorizedDate: "Oct 25, 2023", authorizedTime: "08:30 AM", deliveryMethods: ["EMAIL"], status: "FAILED" },
+    { id: "4", reportId: "REP-2023-9888", patientName: "L. Mahinda", patientId: "DH-85022", testName: "Thyroid Profile (T3, T4, TSH)", authorizedDate: "Oct 24, 2023", authorizedTime: "08:30 PM", deliveryMethods: ["EMAIL", "PRINT"], status: "PENDING" },
+];
+
+export const mockDeliveryRecords: DeliveryRecord[] = [
+    { reportId: "REP-2023-9901", patientName: "Anura Kumara Jayantha", testName: "Full Blood Count (FBC)", methods: ["EMAIL", "PRINT"], status: "DELIVERED", dispatchedTime: "25 Oct, 09:42 AM", deliveredTime: "25 Oct, 09:43 AM" },
+    { reportId: "REP-2023-9905", patientName: "Nimal Siriwardena", testName: "Lipid Profile", methods: ["PRINT"], status: "PENDING", dispatchedTime: "25 Oct, 10:15 AM", deliveredTime: null },
+    { reportId: "REP-2023-9902", patientName: "Laemini Perera", testName: "HbA1C / Fasting Glucose", methods: ["EMAIL"], status: "FAILED", dispatchedTime: "25 Oct, 08:30 AM", deliveredTime: null },
+];
+
+export const mockFailedDeliveries: FailedDelivery[] = [
+    { reportId: "REP-2023-9892", patientName: "Lakmini Perera", testName: "HbA1C / Fasting Glucose", method: "SMS", failureReason: "SMS Gateway Timeout", failedDateTime: "25 Oct, 08:30 AM", retryCount: 2 },
+    { reportId: "REP-2023-9905", patientName: "Nimal Siriwardena", testName: "Lipid Profile", method: "EMAIL", failureReason: "Invalid email address", failedDateTime: "25 Oct, 10:15 AM", retryCount: 6 },
+    { reportId: "REP-2023-9922", patientName: "Saman Kumara", testName: "Liver Function Test", method: "PRINT", failureReason: "Connection Refused", failedDateTime: "25 Oct, 11:20 AM", retryCount: 1 },
+    { reportId: "REP-2023-9941", patientName: "Priya Gunawardena", testName: "Kidney Profile", method: "EMAIL", failureReason: "Mailbox Full", failedDateTime: "25 Oct, 01:45 PM", retryCount: 3 },
+];
+
+export const mockInstrumentBatches: InstrumentBatch[] = [
+    { id: "1", name: "Cobas 6000", instrumentId: "INS-001", department: "Biochemistry", totalSamples: 25, normalResults: 22, exceptions: 3, qcStatus: "PASSED", isSelected: false },
+    { id: "2", name: "Sysmex XN-10", instrumentId: "INS-002", department: "Hematology", totalSamples: 40, normalResults: 40, exceptions: 0, qcStatus: "PASSED", isSelected: false },
+    { id: "3", name: "Vitros 5600", instrumentId: "INS-003", department: "Clinical Chem", totalSamples: 12, normalResults: 10, exceptions: 2, qcStatus: "PASSED", isSelected: false },
+    { id: "4", name: "Abbott Alinity", instrumentId: "INS-004", department: "Immunology", totalSamples: 18, normalResults: 17, exceptions: 1, qcStatus: "PASSED", isSelected: false },
+    { id: "5", name: "Beckman Coulter", instrumentId: "INS-005", department: "Hematology", totalSamples: 32, normalResults: 0, exceptions: 0, qcStatus: "PENDING", isSelected: false },
 ];

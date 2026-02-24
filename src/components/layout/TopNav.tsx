@@ -19,6 +19,9 @@ export default function TopNav() {
         "/sample-collection": "/phlebotomy/worklist",
         "/lab-reception": "/reception/accessioning",
         "/lab-testing": "/mlt/worklist",
+        "/senior-mlt": "/verification/pending",
+        "/doctor": "/clinical/worklist",
+        "/dispatch": "/dispatch/dashboard",
     };
 
     // Module prefix for active-tab highlighting
@@ -26,6 +29,9 @@ export default function TopNav() {
         "/phlebotomy": "/phlebotomy",
         "/reception": "/reception",
         "/mlt": "/mlt",
+        "/verification": "/verification",
+        "/clinical": "/clinical",
+        "/dispatch": "/dispatch",
         "/orders-billing": "/orders-billing",
         "/dashboard": "/dashboard",
         "/patients": "/patients",
