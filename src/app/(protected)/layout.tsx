@@ -1,22 +1,40 @@
-import AuthProvider from"@/providers/AuthProvider";
-import { ReactNode } from"react";
-import Sidebar from"@/components/layout/Sidebar";
-import TopNav from"@/components/layout/TopNav";
+"use client";
+
+import AuthProvider from "@/providers/AuthProvider";
+import { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import Sidebar from "@/components/layout/Sidebar";
+import OrdersBillingSidebar from "@/components/layout/OrdersBillingSidebar";
+import PhlebotomySidebar from "@/components/layout/PhlebotomySidebar";
+import ReceptionSidebar from "@/components/layout/ReceptionSidebar";
+import MLTSidebar from "@/components/layout/MLTSidebar";
+import TopNav from "@/components/layout/TopNav";
+
+function SidebarForRoute({ pathname }: { pathname: string }) {
+    if (pathname.startsWith("/orders-billing")) return <OrdersBillingSidebar />;
+    if (pathname.startsWith("/phlebotomy")) return <PhlebotomySidebar />;
+    if (pathname.startsWith("/reception")) return <ReceptionSidebar />;
+    if (pathname.startsWith("/mlt")) return <MLTSidebar />;
+    return <Sidebar />;
+}
 
 export default function ProtectedLayout({ children }: { children: ReactNode }) {
- return (
- <AuthProvider>
- <div className="bg-background-light font-display text-slate-800 min-h-screen">
- <TopNav />
+    const pathname = usePathname();
 
- <div className="flex pt-16 min-h-screen">
- <Sidebar />
+    return (
+        <AuthProvider>
+            <div className="bg-background-light font-display text-slate-800 min-h-screen">
+                <TopNav />
 
- <main className="flex-1 lg:ml-64 p-8">
- {children}
- </main>
- </div>
- </div>
- </AuthProvider>
- );
+                <div className="flex pt-16 min-h-screen">
+                    <SidebarForRoute pathname={pathname} />
+
+                    <main className="flex-1 lg:ml-64 p-8">
+                        {children}
+                    </main>
+                </div>
+            </div>
+        </AuthProvider>
+    );
 }
+

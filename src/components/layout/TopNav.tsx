@@ -14,6 +14,33 @@ export default function TopNav() {
     // Use fallback values if token parsing fails
     const userName = user?.name || user?.preferred_username || "User";
 
+    // Map backend linkUrls → correct frontend routes
+    const URL_MAP: Record<string, string> = {
+        "/sample-collection": "/phlebotomy/worklist",
+        "/lab-reception": "/reception/accessioning",
+        "/lab-testing": "/mlt/worklist",
+    };
+
+    // Module prefix for active-tab highlighting
+    const PREFIX_MAP: Record<string, string> = {
+        "/phlebotomy": "/phlebotomy",
+        "/reception": "/reception",
+        "/mlt": "/mlt",
+        "/orders-billing": "/orders-billing",
+        "/dashboard": "/dashboard",
+        "/patients": "/patients",
+    };
+
+    const resolveUrl = (url: string) => URL_MAP[url] || url;
+
+    const isActive = (url: string) => {
+        const resolved = resolveUrl(url);
+        // Find the module prefix for this link
+        const prefix = Object.values(PREFIX_MAP).find((p) => resolved.startsWith(p));
+        if (prefix) return pathname.startsWith(prefix);
+        return pathname === resolved || pathname.startsWith(resolved + "/");
+    };
+
     useEffect(() => {
         async function loadMetadata() {
             try {
@@ -42,15 +69,16 @@ export default function TopNav() {
                     </div>
                     <nav className="hidden md:flex items-center gap-1">
                         {navItems.map((item, index) => {
-                            const isActive = pathname === item.linkUrl;
+                            const href = resolveUrl(item.linkUrl);
+                            const active = isActive(item.linkUrl);
                             return (
                                 <Link
                                     key={index}
-                                    className={`px-4 py-5 text-sm font-semibold transition-colors ${isActive
+                                    className={`px-4 py-5 text-sm font-semibold transition-colors ${active
                                         ? "text-primary border-b-2 border-primary"
                                         : "text-slate-500 hover:text-primary"
                                         }`}
-                                    href={item.linkUrl}
+                                    href={href}
                                 >
                                     {item.displayText}
                                 </Link>

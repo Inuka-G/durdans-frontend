@@ -74,14 +74,14 @@ export default function Sidebar() {
                                 key={item.href}
                                 href={item.href}
                                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group relative ${active
-                                        ? "bg-primary/8 border-l-[3px] border-primary pl-[9px]"
-                                        : "border-l-[3px] border-transparent hover:bg-slate-50 hover:shadow-sm"
+                                    ? "bg-primary/8 border-l-[3px] border-primary pl-[9px]"
+                                    : "border-l-[3px] border-transparent hover:bg-slate-50 hover:shadow-sm"
                                     }`}
                             >
                                 <div
                                     className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 ${active
-                                            ? "bg-primary text-white shadow-md shadow-primary/25"
-                                            : `${item.iconBg} ${item.iconColor}`
+                                        ? "bg-primary text-white shadow-md shadow-primary/25"
+                                        : `${item.iconBg} ${item.iconColor}`
                                         }`}
                                 >
                                     <span className="material-icons text-lg">
@@ -90,8 +90,8 @@ export default function Sidebar() {
                                 </div>
                                 <span
                                     className={`text-[15px] transition-colors ${active
-                                            ? "font-bold text-primary"
-                                            : "font-semibold text-slate-600 group-hover:text-slate-900"
+                                        ? "font-bold text-primary"
+                                        : "font-semibold text-slate-600 group-hover:text-slate-900"
                                         }`}
                                 >
                                     {item.name}
@@ -100,6 +100,7 @@ export default function Sidebar() {
                         );
                     })}
                 </nav>
+
 
                 {/* ── Quick Links Section ── */}
                 <p className="text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.15em] mb-3 px-1">
@@ -113,14 +114,14 @@ export default function Sidebar() {
                                 key={link.href}
                                 href={link.href}
                                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group relative ${active
-                                        ? "bg-primary/8 border-l-[3px] border-primary pl-[9px]"
-                                        : "border-l-[3px] border-transparent hover:bg-slate-50 hover:shadow-sm"
+                                    ? "bg-primary/8 border-l-[3px] border-primary pl-[9px]"
+                                    : "border-l-[3px] border-transparent hover:bg-slate-50 hover:shadow-sm"
                                     }`}
                             >
                                 <div
                                     className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 ${active
-                                            ? "bg-primary text-white shadow-md shadow-primary/25"
-                                            : `${link.iconBg} ${link.iconColor}`
+                                        ? "bg-primary text-white shadow-md shadow-primary/25"
+                                        : `${link.iconBg} ${link.iconColor}`
                                         }`}
                                 >
                                     <span className="material-icons text-lg">
@@ -129,8 +130,8 @@ export default function Sidebar() {
                                 </div>
                                 <span
                                     className={`text-[15px] transition-colors ${active
-                                            ? "font-bold text-primary"
-                                            : "font-semibold text-slate-600 group-hover:text-slate-900"
+                                        ? "font-bold text-primary"
+                                        : "font-semibold text-slate-600 group-hover:text-slate-900"
                                         }`}
                                 >
                                     {link.name}
