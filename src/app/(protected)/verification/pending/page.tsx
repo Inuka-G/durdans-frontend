@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { mockPendingSamples, QC_STATUS_CONFIG, FLAG_COLORS } from '@/constants/sample-lifecycle';
 
@@ -154,8 +154,8 @@ export default function PendingVerificationPage() {
                                 const isSelected = selectedIds.includes(sample.id);
                                 const isReturned = sample.verificationStatus === 'RETURNED';
                                 return (
-                                    <>
-                                        <tr key={sample.id} className={`border-b border-slate-50 last:border-0 transition-colors ${isReturned ? 'bg-orange-50/30' : isSelected ? 'bg-blue-50/30' : 'hover:bg-slate-50/50'}`}>
+                                    <React.Fragment key={sample.id}>
+                                        <tr className={`border-b border-slate-50 last:border-0 transition-colors ${isReturned ? 'bg-orange-50/30' : isSelected ? 'bg-blue-50/30' : 'hover:bg-slate-50/50'}`}>
                                             <td className="px-5 py-3">
                                                 <input type="checkbox" checked={isSelected} onChange={() => toggleOne(sample.id)} className="w-4 h-4 rounded text-primary focus:ring-primary border-slate-300" />
                                             </td>
@@ -212,8 +212,8 @@ export default function PendingVerificationPage() {
                                                 </td>
                                             </tr>
                                         )}
-                                    </>
-                                )
+                                    </React.Fragment>
+                                );
                             })}
                         </tbody>
                     </table>

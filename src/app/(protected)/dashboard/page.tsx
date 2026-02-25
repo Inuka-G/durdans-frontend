@@ -111,7 +111,7 @@ const quickActions = [
     {
         label: "Audit Logs",
         icon: "history",
-        href: "/audit-logs",
+        href: "/audit",
         iconColor: "bg-amber-50 text-amber-600",
         cardBg: "bg-amber-50/50",
     },

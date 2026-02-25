@@ -1,6 +1,7 @@
 "use client";
 
 import AuthProvider from "@/providers/AuthProvider";
+import RoleGuard from "@/providers/RoleGuard";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
@@ -29,17 +30,19 @@ export default function ProtectedLayout({ children }: { children: ReactNode }) {
 
     return (
         <AuthProvider>
-            <div className="bg-background-light font-display text-slate-800 min-h-screen">
-                <TopNav />
+            <RoleGuard>
+                <div className="bg-background-light font-display text-slate-800 min-h-screen">
+                    <TopNav />
 
-                <div className="flex pt-16 min-h-screen">
-                    <SidebarForRoute pathname={pathname} />
+                    <div className="flex pt-16 min-h-screen">
+                        <SidebarForRoute pathname={pathname} />
 
-                    <main className="flex-1 lg:ml-64 p-8">
-                        {children}
-                    </main>
+                        <main className="flex-1 lg:ml-64 p-8">
+                            {children}
+                        </main>
+                    </div>
                 </div>
-            </div>
+            </RoleGuard>
         </AuthProvider>
     );
 }
