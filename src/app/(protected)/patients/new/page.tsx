@@ -16,7 +16,8 @@ export default function PatientRegistrationPage() {
         lastName: "",
         dob: "",
         gender: "",
-        identityNumber: "", // NIC/Passport
+        identityType: "NIC",
+        identityNumber: "", // NIC/Passport/Driving License
         phoneNumber: "",
         alternatePhone: "",
         email: "",
@@ -179,19 +180,50 @@ export default function PatientRegistrationPage() {
                                     <option value="other">Other</option>
                                 </select>
                             </div>
-                            <div className="md:col-span-2">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5" htmlFor="identityType">
+                                    Identity Type <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm"
+                                    id="identityType"
+                                    name="identityType"
+                                    required
+                                    value={formData.identityType}
+                                    onChange={handleChange}
+                                >
+                                    <option value="NIC">Sri Lankan NIC</option>
+                                    <option value="PASSPORT">Passport</option>
+                                    <option value="DRIVING_LICENSE">Driving License</option>
+                                </select>
+                            </div>
+                            <div>
                                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5" htmlFor="nic">
-                                    NIC / Passport Number <span className="text-red-500">*</span>
+                                    Identity Number <span className="text-red-500">*</span>
                                 </label>
                                 <input
-                                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm"
+                                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm uppercase"
                                     id="nic"
                                     name="identityNumber"
-                                    placeholder="e.g. 199012345678 or N1234567"
+                                    placeholder={
+                                        formData.identityType === 'NIC' ? "e.g. 199012345678 or 921234567V" :
+                                            formData.identityType === 'PASSPORT' ? "e.g. N1234567" :
+                                                "e.g. B1234567"
+                                    }
                                     required
                                     type="text"
                                     value={formData.identityNumber}
                                     onChange={handleChange}
+                                    pattern={
+                                        formData.identityType === 'NIC' ? "^([0-9]{9}[vVxX]|[0-9]{12})$" :
+                                            formData.identityType === 'PASSPORT' ? "^[a-zA-Z]{1,2}[0-9]{7}$" :
+                                                "^[a-zA-Z0-9]{7,10}$"
+                                    }
+                                    title={
+                                        formData.identityType === 'NIC' ? "Must be 9 digits followed by V/X or 12 digits" :
+                                            formData.identityType === 'PASSPORT' ? "Must have 1 or 2 letters followed by 7 digits" :
+                                                "Must be 7-10 alphanumeric characters"
+                                    }
                                 />
                             </div>
                         </div>
@@ -215,6 +247,8 @@ export default function PatientRegistrationPage() {
                                     placeholder="e.g. 076XXXXXXX"
                                     required
                                     type="tel"
+                                    pattern="^(?:0|\+94|94)7[01245678]\d{7}$"
+                                    title="Sri Lankan mobile number: e.g. 0712345678 or +94712345678"
                                     value={formData.phoneNumber}
                                     onChange={handleChange}
                                 />
@@ -229,6 +263,8 @@ export default function PatientRegistrationPage() {
                                     name="alternatePhone"
                                     placeholder="e.g. 011XXXXXXX"
                                     type="tel"
+                                    pattern="^(?:0|\+94|94)[1-9]\d{8}$"
+                                    title="Sri Lankan landline or mobile number: e.g. 0112345678 or +94112345678"
                                     value={formData.alternatePhone}
                                     onChange={handleChange}
                                 />
