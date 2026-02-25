@@ -16,12 +16,12 @@ export default function TopNav() {
 
     // Map backend linkUrls → correct frontend routes
     const URL_MAP: Record<string, string> = {
-        "/sample-collection": "/phlebotomy/worklist",
+        "/phlebotomy": "/phlebotomy/worklist",
         "/lab-reception": "/reception/accessioning",
         "/lab-testing": "/mlt/worklist",
-        "/senior-mlt": "/verification/pending",
-        "/doctor": "/clinical/worklist",
-        "/dispatch": "/dispatch/dashboard",
+        "/lab-supervision": "/verification/pending",
+        "/pathology": "/clinical/worklist",
+        "/report-dispatch": "/dispatch/dashboard",
     };
 
     // Module prefix for active-tab highlighting
