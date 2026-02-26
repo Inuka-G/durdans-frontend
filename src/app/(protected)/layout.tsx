@@ -13,6 +13,12 @@ import SeniorMLTSidebar from "@/components/layout/SeniorMLTSidebar";
 import DoctorSidebar from "@/components/layout/DoctorSidebar";
 import DispatchSidebar from "@/components/layout/DispatchSidebar";
 import TopNav from "@/components/layout/TopNav";
+import BranchSidebar from "@/components/layout/BranchSidebar";
+import SuperBranchSidebar from "@/components/layout/SuperAdminSidebar";
+import SuperAdminNavbar from "@/components/layout/SuperAdminNavbar";
+import AdministrationSidebar from "@/components/layout/AdministrationSidebar";
+import AdministrationNavbar from "@/components/layout/AdministrationNavbar";
+import BranchNavbar from "@/components/layout/BranchNavbar";
 
 function SidebarForRoute({ pathname }: { pathname: string }) {
     if (pathname.startsWith("/orders-billing")) return <OrdersBillingSidebar />;
@@ -22,22 +28,28 @@ function SidebarForRoute({ pathname }: { pathname: string }) {
     if (pathname.startsWith("/verification")) return <SeniorMLTSidebar />;
     if (pathname.startsWith("/clinical")) return <DoctorSidebar />;
     if (pathname.startsWith("/dispatch")) return <DispatchSidebar />;
+    if (pathname.startsWith("/branch")) return <BranchSidebar />;
+    if (pathname.startsWith("/superadmin/roles") || pathname.includes("/admin/")) return <AdministrationSidebar />;
+    if (pathname.startsWith("/superadmin")) return <SuperBranchSidebar />;
     return <Sidebar />;
 }
 
 export default function ProtectedLayout({ children }: { children: ReactNode }) {
     const pathname = usePathname();
+    const isSuperAdminAdmin = pathname.startsWith("/superadmin/roles") || pathname.includes("/admin/");
+    const isSuperBranch = pathname.startsWith("/superadmin") && !isSuperAdminAdmin;
+    const isBranch = pathname.startsWith("/branch");
 
     return (
         <AuthProvider>
             <RoleGuard>
-                <div className="bg-background-light font-display text-slate-800 min-h-screen">
-                    <TopNav />
+                <div className="bg-[#f8fafc] font-display text-slate-800 min-h-screen">
+                    {isSuperAdminAdmin ? <AdministrationNavbar /> : isSuperBranch ? <SuperAdminNavbar /> : isBranch ? <BranchNavbar /> : <TopNav />}
 
-                    <div className="flex pt-16 min-h-screen">
+                    <div className="flex pt-[76px] min-h-screen">
                         <SidebarForRoute pathname={pathname} />
 
-                        <main className="flex-1 lg:ml-64 p-8">
+                        <main className="flex-1 lg:ml-64 p-8 bg-slate-50/50">
                             {children}
                         </main>
                     </div>
