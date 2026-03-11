@@ -55,7 +55,9 @@ export default function TopNav() {
             } catch (error) {
                 console.error("Failed to load metadata", error);
                 // Fallback
-                setNavItems([{ displayText: "Patient Management", linkUrl: "/dashboard" }]);
+                if (pathname == "/branch") setNavItems([{ displayText: "Branch Management", linkUrl: "/branch" }]);
+                else if (pathname == "/superadmin") setNavItems([{ displayText: "Super Admin Management", linkUrl: "/superadmin" }]);
+                else setNavItems([{ displayText: "Patient Management", linkUrl: "/dashboard" }]);
             }
         }
         loadMetadata();
@@ -96,8 +98,8 @@ export default function TopNav() {
                     <button onClick={logout} className="text-sm text-slate-500 hover:text-primary transition-colors">Logout</button>
                     <div className="flex items-center gap-3 ml-2 pl-4 border-l border-slate-200">
                         <div className="text-right hidden sm:block">
-                            <p className="text-sm font-semibold leading-none">{userName}</p>
-                            <p className="text-xs text-slate-500">Active User</p>
+                            <p className="text-sm font-semibold leading-none">{pathname.startsWith("/branch") ? "Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : userName}</p>
+                            <p className="text-xs text-slate-500">{pathname.startsWith("/branch") ? "Branch Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : "Active User"}</p>
                         </div>
                         <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold ring-2 ring-primary/10">
                             {userName.charAt(0).toUpperCase()}
