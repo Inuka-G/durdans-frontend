@@ -5,11 +5,10 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="cb6a1c7c-dbfa-4b30-9f80-903cc3a77d50" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/src/app/(protected)/orders-billing/bills/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/orders-billing/bills/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/(protected)/orders-billing/orders/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/orders-billing/orders/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/(protected)/orders-billing/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/orders-billing/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/(protected)/orders-billing/revenue-analysis/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/orders-billing/revenue-analysis/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/(protected)/orders-billing/tax-invoices/page.tsx" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/(protected)/clinical/worklist/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/clinical/worklist/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/(protected)/dispatch/dashboard/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/dispatch/dashboard/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/(protected)/verification/pending/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/(protected)/verification/pending/page.tsx" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -31,12 +30,12 @@
     &quot;assignee&quot;: &quot;kalanas210&quot;
   }
 }</component>
-  <component name="GithubPullRequestsUISettings">{
-  &quot;selectedUrlAndAccountId&quot;: {
-    &quot;url&quot;: &quot;https://github.com/durdans-hospital-lims/frontend.git&quot;,
-    &quot;accountId&quot;: &quot;7f4ebebd-6a27-4f68-8cf2-f843194c6230&quot;
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "git@github.com:durdans-hospital-lims/frontend.git",
+    "accountId": "e9f34af4-da07-4870-ae0a-ba73b3d1ae10"
   }
-}</component>
+}]]></component>
   <component name="ProjectColorInfo">{
   &quot;customColor&quot;: &quot;&quot;,
   &quot;associatedIndex&quot;: 2
@@ -47,21 +46,21 @@
     <option name="showLibraryContents" value="true" />
     <option name="showScratchesAndConsoles" value="false" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "develop",
-    "javascript.preferred.runtime.type.id": "node",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "ts.external.directory.path": "D:\\UOM\\Sem 04\\Software Development Project\\durdans-lims\\frontend\\node_modules\\typescript\\lib",
-    "vue.rearranger.settings.migration": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;develop&quot;,
+    &quot;javascript.preferred.runtime.type.id&quot;: &quot;node&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;ts.external.directory.path&quot;: &quot;D:\\UOM\\Sem 04\\Software Development Project\\durdans-lims\\frontend\\node_modules\\typescript\\lib&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
-}]]></component>
+}</component>
   <component name="ReactDesignerToolWindowState">
     <option name="myId2Visible">
       <map>
@@ -76,10 +75,25 @@
       <recent name="E:\2nd year project\durdans-lims\lims-frontend\src\app\(open)\login" />
     </key>
   </component>
+  <component name="RunManager" selected="npm.Next.js: server-side">
+    <configuration name="Next.js: debug client-side" type="JavascriptDebugType" uri="http://localhost:3000/">
+      <method v="2" />
+    </configuration>
+    <configuration name="Next.js: server-side" type="js.build_tools.npm">
+      <package-json value="$PROJECT_DIR$/package.json" />
+      <command value="run" />
+      <scripts>
+        <script value="dev" />
+      </scripts>
+      <node-interpreter value="project" />
+      <envs />
+      <method v="2" />
+    </configuration>
+  </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-js-predefined-d6986cc7102b-76f8388c3a79-JavaScript-WS-243.24978.60" />
+        <option value="bundled-js-predefined-d6986cc7102b-9b0f141eb926-JavaScript-WS-253.30387.83" />
       </set>
     </attachedChunks>
   </component>

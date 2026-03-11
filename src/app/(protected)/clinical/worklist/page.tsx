@@ -2,8 +2,32 @@
 
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import {
+    LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
+    Tooltip, ResponsiveContainer,
+} from 'recharts';
 import { mockValidationSamples } from "@/constants/sample-lifecycle";
 import { ValidationSample } from "@/types/sample-lifecycle";
+
+const turnaroundData = [
+    { time: '08:00', stat: 18, routine: 42 },
+    { time: '09:00', stat: 22, routine: 38 },
+    { time: '10:00', stat: 15, routine: 45 },
+    { time: '11:00', stat: 28, routine: 52 },
+    { time: '12:00', stat: 20, routine: 35 },
+    { time: '13:00', stat: 12, routine: 40 },
+    { time: '14:00', stat: 25, routine: 48 },
+];
+
+const volumeData = [
+    { day: 'Mon', authorized: 42, pending: 8 },
+    { day: 'Tue', authorized: 38, pending: 12 },
+    { day: 'Wed', authorized: 55, pending: 5 },
+    { day: 'Thu', authorized: 47, pending: 9 },
+    { day: 'Fri', authorized: 60, pending: 3 },
+    { day: 'Sat', authorized: 28, pending: 6 },
+    { day: 'Today', authorized: 35, pending: 5 },
+];
 
 const ITEMS_PER_PAGE = 8;
 
@@ -37,7 +61,7 @@ export default function ClinicalWorklistPage() {
     const criticalFlags = mockValidationSamples.filter((s) => s.status === "CRITICAL_FLAG").length;
 
     const handleReview = (sample: ValidationSample) => {
-        router.push(`/clinical/review`);
+        router.push(`/clinical/review/${sample.sampleId}`);
     };
 
     const getUrgencyBadge = (urgency: string) => {
@@ -122,6 +146,79 @@ export default function ClinicalWorklistPage() {
                     <div className="flex items-center gap-2 mt-1">
                         <p className="text-sm font-semibold text-slate-600">Avg Turnaround</p>
                         <span className="text-[11px] text-slate-400 font-medium">Today</span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Analytics Charts */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                {/* Turnaround Time Chart */}
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-start justify-between mb-4">
+                        <div>
+                            <h3 className="text-sm font-bold text-slate-800">Turnaround Time (mins)</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">STAT vs Routine — Today</p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-1.5">
+                                <span className="inline-block w-3 h-0.5 rounded bg-primary" />
+                                <span className="text-[11px] text-slate-500">STAT</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="inline-block w-3 h-0.5 rounded bg-slate-300" />
+                                <span className="text-[11px] text-slate-500">Routine</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="h-44">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={turnaroundData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                                <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '6px', fontSize: '11px', color: '#ffffff' }}
+                                    formatter={(value) => [`${value} mins`, '']}
+                                />
+                                <Line type="monotone" dataKey="stat" stroke="var(--color-primary, #1E6FD9)" strokeWidth={2} dot={{ fill: 'var(--color-primary, #1E6FD9)', r: 3 }} />
+                                <Line type="monotone" dataKey="routine" stroke="#cbd5e1" strokeWidth={2} dot={{ fill: '#cbd5e1', r: 3 }} />
+                            </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+
+                {/* Authorization Volume Chart */}
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-start justify-between mb-4">
+                        <div>
+                            <h3 className="text-sm font-bold text-slate-800">Authorization Volume</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Last 7 days</p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-1.5">
+                                <span className="inline-block w-2.5 h-2.5 rounded-sm bg-primary" />
+                                <span className="text-[11px] text-slate-500">Authorized</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-200" />
+                                <span className="text-[11px] text-slate-500">Pending</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="h-44">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={volumeData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }} barSize={12}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '6px', fontSize: '11px', color: '#ffffff' }}
+                                />
+                                <Bar dataKey="authorized" fill="#1E6FD9" radius={[3, 3, 0, 0]} />
+                                <Bar dataKey="pending" fill="#fca5a5" radius={[3, 3, 0, 0]} />
+                            </BarChart>
+                        </ResponsiveContainer>
                     </div>
                 </div>
             </div>
