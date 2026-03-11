@@ -207,8 +207,12 @@ export default function AllOrdersPage() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-right">
-                                            <button className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors">
-                                                <span className="material-icons text-lg text-slate-400">more_vert</span>
+                                            <button
+                                                onClick={() => router.push(`/orders-billing/orders/${order.id}`)}
+                                                className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                                title="View Order"
+                                            >
+                                                <span className="material-icons text-lg text-primary">visibility</span>
                                             </button>
                                         </td>
                                     </tr>
@@ -239,8 +243,8 @@ export default function AllOrdersPage() {
                             key={page}
                             onClick={() => setCurrentPage(page)}
                             className={`w-8 h-8 rounded-lg text-sm font-bold transition-colors ${currentPage === page
-                                    ? 'bg-primary text-white shadow-sm'
-                                    : 'border border-slate-200 hover:bg-slate-50 text-slate-600'
+                                ? 'bg-primary text-white shadow-sm'
+                                : 'border border-slate-200 hover:bg-slate-50 text-slate-600'
                                 }`}
                         >
                             {page}
