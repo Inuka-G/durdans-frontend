@@ -45,7 +45,7 @@ export default function PendingVerificationPage() {
     };
 
     const handleReview = (sampleId: string) => {
-        router.push(`/verification/review`);
+        router.push(`/verification/review/${sampleId}`);
     };
 
     const handleBulkApprove = () => {
@@ -121,6 +121,9 @@ export default function PendingVerificationPage() {
                             <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
                             <input type="text" placeholder="Search Sample ID..." className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
                         </div>
+                        <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors text-sm font-semibold">
+                            <span className="material-icons text-sm">filter_list</span>Filter
+                        </button>
                         {selectedIds.length > 0 && (
                             <button onClick={handleBulkApprove} className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors flex items-center gap-2">
                                 <span className="material-icons text-sm">checklist</span>Bulk Approve ({selectedIds.length})

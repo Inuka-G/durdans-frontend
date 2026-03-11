@@ -2,8 +2,22 @@
 
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import {
+    BarChart, Bar, XAxis, YAxis, CartesianGrid,
+    Tooltip, ResponsiveContainer,
+} from 'recharts';
 import { mockDispatchReports } from "@/constants/sample-lifecycle";
 import { DispatchReport, DeliveryMethod } from "@/types/sample-lifecycle";
+
+const dispatchVolumeData = [
+    { time: '08:00', dispatched: 5 },
+    { time: '09:00', dispatched: 12 },
+    { time: '10:00', dispatched: 8 },
+    { time: '11:00', dispatched: 15 },
+    { time: '12:00', dispatched: 10 },
+    { time: '13:00', dispatched: 18 },
+    { time: '14:00', dispatched: 7 },
+];
 
 const ITEMS_PER_PAGE = 10;
 
@@ -135,52 +149,24 @@ export default function DispatchDashboardPage() {
             {/* Charts + Delivery Methods Row */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 mb-8">
 
-                {/* Dispatch Volume (Mock UI) */}
-                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6 relative">
+                {/* Dispatch Volume Chart — Recharts */}
+                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
                     <h3 className="text-sm font-bold text-slate-800 mb-1">Dispatch Volume Today</h3>
-                    <p className="text-xs text-slate-500 mb-6">Reports dispatched per hour</p>
-
-                    <div className="h-48 w-full flex items-end justify-between px-2 gap-2 relative">
-                        {/* Y-axis labels */}
-                        <div className="absolute left-0 top-0 bottom-6 w-8 flex flex-col justify-between text-[10px] text-slate-400 font-medium text-right pr-2">
-                            <span>20</span>
-                            <span>15</span>
-                            <span>10</span>
-                            <span>5</span>
-                            <span>0</span>
-                        </div>
-
-                        {/* Grid lines */}
-                        <div className="absolute left-8 right-0 top-0 bottom-6 flex flex-col justify-between z-0">
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px bg-slate-200" />
-                        </div>
-
-                        {/* Bars */}
-                        <div className="flex-1 flex justify-between items-end h-[calc(100%-24px)] ml-8 z-10">
-                            {[
-                                { time: '08:00', value: 25 },
-                                { time: '09:00', value: 60 },
-                                { time: '10:00', value: 40 },
-                                { time: '11:00', value: 75 },
-                                { time: '12:00', value: 50 },
-                                { time: '13:00', value: 90 },
-                                { time: '14:00', value: 35 },
-                            ].map((bar, i) => (
-                                <div key={i} className="flex flex-col items-center gap-2 w-full">
-                                    <div className="w-full max-w-[32px] bg-primary rounded-t-md hover:bg-primary/80 transition-colors cursor-pointer relative group" style={{ height: `${bar.value}%` }}>
-                                        {/* Tooltip */}
-                                        <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] font-bold py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
-                                            {(bar.value / 100 * 20).toFixed(0)} reports
-                                        </div>
-                                    </div>
-                                    <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{bar.time}</span>
-                                </div>
-                            ))}
-                        </div>
+                    <p className="text-xs text-slate-500 mb-4">Reports dispatched per hour</p>
+                    <div className="h-48 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={dispatchVolumeData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }} barSize={24}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '6px', fontSize: '11px', color: '#ffffff' }}
+                                    formatter={(value) => [`${value} reports`, 'Dispatched']}
+                                    cursor={{ fill: 'rgba(30,111,217,0.06)' }}
+                                />
+                                <Bar dataKey="dispatched" fill="#1E6FD9" radius={[4, 4, 0, 0]} className="hover:opacity-90" />
+                            </BarChart>
+                        </ResponsiveContainer>
                     </div>
                 </div>
 
