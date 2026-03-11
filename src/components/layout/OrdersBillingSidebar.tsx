@@ -14,7 +14,6 @@ const ordersBillingItems = [
 
 const reportsItems = [
     { name: "Revenue Analysis", icon: "trending_up", href: "/orders-billing/revenue-analysis", iconColor: "text-rose-600", iconBg: "bg-rose-100" },
-    { name: "Tax Invoices", icon: "description", href: "/orders-billing/tax-invoices", iconColor: "text-orange-600", iconBg: "bg-orange-100" },
 ];
 
 export default function OrdersBillingSidebar() {
