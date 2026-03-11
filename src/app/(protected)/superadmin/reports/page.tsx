@@ -450,6 +450,235 @@ export default function SuperadminReportsPage() {
                 </div>
 
             </div>
+
+            {/* System Module Performance Details */}
+            <div className="mt-6 mb-8">
+                <div className="flex items-center justify-between mb-6">
+                    <div>
+                        <h2 className="text-[18px] font-extrabold text-[#0f172a] tracking-tight">System Module Performance Details</h2>
+                        <p className="text-[13px] font-medium text-[#64748b] mt-0.5">Comprehensive tracking across the complete laboratory execution lifecycle.</p>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+
+                    {/* 1. Patient Management */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-blue-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">account_circle</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Patient Management</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">Handles registration, duplicate detection, OTP verification, and profiles.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">New Reg.</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">1,245</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+12.4%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Searches</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">15,820</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+5.2%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">OTP Sent</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">8,412</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Duplicates</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">34</span>
+                                <span className="text-[10px] font-bold text-[#dc2626]">-2.1%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 2. Test Ordering and Billing */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-emerald-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">receipt_long</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Test Ordering & Billing</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">Lab test orders, bill generation, and real-time payment tracking.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Orders</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">8,105</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+8.5%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Billed (M)</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">24.2</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+15.2%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Fully Paid</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">92%</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+1.1%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Partial</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">142</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 3. Sample Lifecycle Management */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-orange-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">bloodtype</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Sample Lifecycle Mgt.</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">Tracks process from Sample Collection to Accessioning.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Collected</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">12,504</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+6.1%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Accessioned</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">12,480</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+6.4%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Rejected</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">42</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">-12%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">In-Transit</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">1,102</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 4. Laboratory Processing (MLT Testing) */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-purple-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">science</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Laboratory Processing</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">MLT Result Entry, Abnormal Flagging, and Analyzer Sync.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Results</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">11,940</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+9.2%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Analyzed</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">85%</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+1.5%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Abnormal</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">940</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Time (h)</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">4.2h</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">-0.5h</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 5. Verification and Authorization */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-indigo-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">verified_user</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Verification & Auth.</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">Technical Verification by Supervisors and Pathologist Auth.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Verified</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">11,850</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+8.4%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Authd.</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">11,802</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+8.8%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Pending</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">342</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">-4.5%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Recalled</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">12</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 6. Report Dispatch and Delivery */}
+                    <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm flex flex-col overflow-hidden">
+                        <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-teal-50/50">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-600 flex items-center justify-center shadow-sm">
+                                    <span className="material-icons">send</span>
+                                </div>
+                                <div>
+                                    <h3 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">Report Dispatch</h3>
+                                    <p className="text-[11px] font-medium text-[#64748b] mt-0.5 leading-snug">Distribution of finalized reports via Email, SMS, & Portal.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 divide-x divide-[#ecf0f6]">
+                            <div className="flex flex-col gap-1 pl-2">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Dispatched</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">11,800</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">+9.1%</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Email Sent</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">9,450</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">SMS Alerts</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">11,500</span>
+                            </div>
+                            <div className="flex flex-col gap-1 pl-4">
+                                <span className="text-[10px] font-extrabold text-[#64748b] uppercase tracking-widest">Failures</span>
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">24</span>
+                                <span className="text-[10px] font-bold text-[#16a34a]">-12%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
         </div>
     );
 }

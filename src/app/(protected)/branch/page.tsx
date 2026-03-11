@@ -232,16 +232,233 @@ export default function BranchDashboard() {
                 </div>
             </div>
 
-            {/* Bottom Row: Recent System Activity */}
-            <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm mb-6">
-                <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6]">
-                    <h2 className="text-[13px] font-extrabold text-[#0f172a] uppercase tracking-wider">RECENT SYSTEM ACTIVITY</h2>
-                    <button className="text-[#94a3b8] hover:text-[#0f172a] transition-colors p-1">
-                        <span className="material-icons text-xl">filter_list</span>
+            {/* Bottom Row: Haematology Test Details */}
+            <div className="bg-white rounded-2xl border border-[#ecf0f6] shadow-sm mb-6 overflow-hidden">
+                <div className="p-5 flex justify-between items-center border-b border-[#ecf0f6] bg-red-50/30">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center border border-red-100">
+                            <span className="material-icons">bloodtype</span>
+                        </div>
+                        <div>
+                            <h2 className="text-[14px] font-extrabold text-[#0f172a] uppercase tracking-wider">HAEMATOLOGY TEST DETAILS</h2>
+                            <p className="text-[11px] font-medium text-[#64748b] mt-0.5">Live monitoring of blood and bone marrow tests processing across this branch.</p>
+                        </div>
+                    </div>
+                    <button className="bg-white border border-[#e2e8f0] text-[#64748b] hover:text-[#0f172a] hover:border-[#cbd5e1] transition-colors rounded-lg px-3 py-1.5 text-[11px] font-bold flex items-center gap-2 shadow-sm">
+                        <span className="material-icons text-[14px]">download</span> Export Data
                     </button>
                 </div>
-                <div className="p-6 flex items-center justify-center text-[#94a3b8] min-h-[100px] text-sm font-semibold">
-                    Activity feed will appear here...
+
+                <div className="divide-y divide-[#ecf0f6]">
+
+                    {/* Test 1: Full Blood Count */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">FBC</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Full Blood Count (FBC)</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 420-1</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">1,245</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                42 Pending
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 2: ESR */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">ESR</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Erythrocyte Sedimentation Rate</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 421-2</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span> Manual Entry Needed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">452</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-blue-50 text-blue-600 border border-blue-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                8 Processing
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 3: WBC Count */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">WBC</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">White Blood Cells Count</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 422-3</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">890</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                All Clear
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 4: RBC Count */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">RBC</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Red Blood Cells Count</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 423-4</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">850</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                12 Pending
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 5: Haemoglobin */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">Hb</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Haemoglobin</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 424-5</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">1,102</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-red-50 text-red-600 border border-red-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                5 Abnormal
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 6: Platelet Count */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">PLT</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Platelet Count</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 425-6</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">940</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                All Clear
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 7: Hematocrit */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">Hct</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Hematocrit</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 426-7</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span> Supervisor Review needed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">650</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-blue-50 text-blue-600 border border-blue-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                4 Quality Check
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Test 8: Neutrophils & Lymphocytes */}
+                    <div className="p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-1">
+                                <span className="text-[12px] font-bold">N/L</span>
+                            </div>
+                            <div>
+                                <h4 className="text-[14px] font-extrabold text-[#0f172a] mb-1">Neutrophils & Lymphocytes</h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+                                    <span className="font-semibold text-[#64748b]">Code: 427-8</span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="text-slate-500 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Auto-Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-6 sm:ml-auto">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[18px] font-extrabold text-[#0f172a]">1,020</span>
+                                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">Orders Today</span>
+                            </div>
+                            <span className="bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-widest whitespace-nowrap">
+                                14 Pending
+                            </span>
+                        </div>
+                    </div>
+
                 </div>
             </div>
 
