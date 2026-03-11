@@ -75,21 +75,44 @@ export default function BillsPaymentsPage() {
     const [statusFilter, setStatusFilter] = useState<PaymentFilter>('ALL');
     const [currentPage, setCurrentPage] = useState(1);
 
-    // Stats
+    // Date range filter state
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+    const [appliedDateFrom, setAppliedDateFrom] = useState('');
+    const [appliedDateTo, setAppliedDateTo] = useState('');
+
+    const handleApplyDateFilter = () => {
+        setAppliedDateFrom(dateFrom);
+        setAppliedDateTo(dateTo);
+        setCurrentPage(1);
+    };
+
+    const handleResetDateFilter = () => {
+        setDateFrom('');
+        setDateTo('');
+        setAppliedDateFrom('');
+        setAppliedDateTo('');
+        setCurrentPage(1);
+    };
+
+    // Stats (always from full dataset)
     const totalBilled = mockBills.reduce((s, b) => s + b.totalAmount, 0);
     const totalCollected = mockBills.reduce((s, b) => s + b.paidAmount, 0);
     const totalOutstanding = mockBills.reduce((s, b) => s + b.outstandingAmount, 0);
     const overdueCount = mockBills.filter(b => b.paymentStatus === 'OVERDUE').length;
 
-    // Filter
+    // Filter (including date range)
     const filtered = useMemo(() => {
         return mockBills.filter((b) => {
             const q = searchQuery.toLowerCase();
             const matchesSearch = !q || b.billId.toLowerCase().includes(q) || b.patientName.toLowerCase().includes(q) || b.patientId.toLowerCase().includes(q);
             const matchesStatus = statusFilter === 'ALL' || b.paymentStatus === statusFilter;
-            return matchesSearch && matchesStatus;
+            const billDate = new Date(b.billDate);
+            const matchesFrom = !appliedDateFrom || billDate >= new Date(appliedDateFrom);
+            const matchesTo = !appliedDateTo || billDate <= new Date(appliedDateTo);
+            return matchesSearch && matchesStatus && matchesFrom && matchesTo;
         });
-    }, [searchQuery, statusFilter]);
+    }, [searchQuery, statusFilter, appliedDateFrom, appliedDateTo]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -102,16 +125,25 @@ export default function BillsPaymentsPage() {
             {/* Header */}
             <div className="flex items-center justify-between mb-6">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Bills & Payments</h1>
+                    <h1 className="text-2xl font-bold text-slate-800">Bills &amp; Payments</h1>
                     <p className="text-sm text-slate-500 mt-1">Manage invoices and record patient payments</p>
                 </div>
-                <button
-                    onClick={() => router.push('/orders-billing/payment-history')}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
-                >
-                    <span className="material-icons text-lg">history</span>
-                    Payment History
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => router.push('/orders-billing/payments/new')}
+                        className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors shadow-sm"
+                    >
+                        <span className="material-icons text-lg">payments</span>
+                        Record Payment
+                    </button>
+                    <button
+                        onClick={() => router.push('/orders-billing/payment-history')}
+                        className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                    >
+                        <span className="material-icons text-lg">history</span>
+                        Payment History
+                    </button>
+                </div>
             </div>
 
             {/* Stats */}
@@ -148,29 +180,82 @@ export default function BillsPaymentsPage() {
 
             {/* Filters */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-4 mb-6">
-                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-                    <div className="relative flex-1">
-                        <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
-                        <input
-                            type="text"
-                            placeholder="Search by Bill ID, Patient Name, or Patient ID..."
-                            className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                            value={searchQuery}
-                            onChange={(e) => handleSearch(e.target.value)}
-                        />
+                <div className="flex flex-col gap-3">
+                    {/* Row 1: Search + Status */}
+                    <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                        <div className="relative flex-1">
+                            <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
+                            <input
+                                type="text"
+                                placeholder="Search by Bill ID, Patient Name, or Patient ID..."
+                                className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                value={searchQuery}
+                                onChange={(e) => handleSearch(e.target.value)}
+                            />
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="material-icons text-lg text-slate-400">filter_list</span>
+                            <select
+                                className="border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                value={statusFilter}
+                                onChange={(e) => handleStatus(e.target.value as PaymentFilter)}
+                            >
+                                <option value="ALL">All Statuses</option>
+                                <option value="PAID">Paid</option>
+                                <option value="PARTIAL">Partial</option>
+                                <option value="OVERDUE">Overdue</option>
+                            </select>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <span className="material-icons text-lg text-slate-400">filter_list</span>
-                        <select
-                            className="border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                            value={statusFilter}
-                            onChange={(e) => handleStatus(e.target.value as PaymentFilter)}
-                        >
-                            <option value="ALL">All Statuses</option>
-                            <option value="PAID">Paid</option>
-                            <option value="PARTIAL">Partial</option>
-                            <option value="OVERDUE">Overdue</option>
-                        </select>
+
+                    {/* Row 2: Date Range */}
+                    <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center border-t border-slate-100 pt-3">
+                        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex-shrink-0 flex items-center gap-1.5">
+                            <span className="material-icons text-sm">date_range</span>
+                            Date Range
+                        </span>
+                        <div className="flex flex-1 items-center gap-2">
+                            <input
+                                type="date"
+                                className="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                value={dateFrom}
+                                onChange={e => setDateFrom(e.target.value)}
+                            />
+                            <span className="text-slate-400 text-xs font-semibold">to</span>
+                            <input
+                                type="date"
+                                className="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                value={dateTo}
+                                onChange={e => setDateTo(e.target.value)}
+                            />
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={handleApplyDateFilter}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-primary rounded-xl hover:bg-primary/90 transition-colors"
+                            >
+                                Apply Filter
+                            </button>
+                            {(appliedDateFrom || appliedDateTo) && (
+                                <button
+                                    onClick={handleResetDateFilter}
+                                    className="px-3 py-2 text-sm font-semibold text-slate-500 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors flex items-center gap-1"
+                                >
+                                    <span className="material-icons text-base">close</span>
+                                    Reset
+                                </button>
+                            )}
+                        </div>
+                        {/* Active filter indicator */}
+                        {(appliedDateFrom || appliedDateTo) && (
+                            <span className="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-lg flex-shrink-0">
+                                {appliedDateFrom && appliedDateTo
+                                    ? `${appliedDateFrom} → ${appliedDateTo}`
+                                    : appliedDateFrom
+                                        ? `From ${appliedDateFrom}`
+                                        : `Until ${appliedDateTo}`}
+                            </span>
+                        )}
                     </div>
                 </div>
             </div>
@@ -219,11 +304,19 @@ export default function BillsPaymentsPage() {
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                <button className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors" title="Record Payment">
-                                                    <span className="material-icons text-lg text-emerald-600">payments</span>
+                                                <button
+                                                    onClick={() => router.push(`/orders-billing/bills/${bill.id}`)}
+                                                    className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                                    title="View Bill"
+                                                >
+                                                    <span className="material-icons text-lg text-primary">visibility</span>
                                                 </button>
-                                                <button className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors" title="Print">
-                                                    <span className="material-icons text-lg text-primary">print</span>
+                                                <button
+                                                    onClick={() => router.push('/orders-billing/payments/new')}
+                                                    className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                                    title="Record Payment"
+                                                >
+                                                    <span className="material-icons text-lg text-emerald-600">payments</span>
                                                 </button>
                                             </div>
                                         </td>

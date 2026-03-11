@@ -51,13 +51,21 @@ const mockBills: Bill[] = [
 
 // ─── Stats per period ─────────────────────────────────────────────────────────
 
-const STATS_BY_PERIOD = {
+type Period = '7' | '30' | '90';
+
+type PeriodStats = {
+    testOrdersToday: number;
+    overduePayments: number;
+    partialPayments: number;
+    totalRevenueToday: number;
+    trend: string;
+};
+
+const STATS_BY_PERIOD: Record<Period, PeriodStats> = {
     '7': { testOrdersToday: 124, overduePayments: 18, partialPayments: 12, totalRevenueToday: 452300, trend: '+8%' },
     '30': { testOrdersToday: 540, overduePayments: 42, partialPayments: 35, totalRevenueToday: 1920000, trend: '+12%' },
     '90': { testOrdersToday: 1620, overduePayments: 98, partialPayments: 87, totalRevenueToday: 5840000, trend: '+15%' },
 };
-
-type Period = '7' | '30' | '90';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
@@ -200,8 +208,12 @@ export default function OrdersBillingDashboard() {
                                     </td>
                                     <td className="px-4 py-3 font-semibold text-slate-700">{formatCurrency(order.totalAmount)}</td>
                                     <td className="px-4 py-3 text-right">
-                                        <button className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors">
-                                            <span className="material-icons text-lg text-slate-400">more_vert</span>
+                                        <button
+                                            onClick={() => router.push(`/orders-billing/orders/${order.id}`)}
+                                            className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                        >
+                                            View Order
+                                            <span className="material-icons text-sm">arrow_forward</span>
                                         </button>
                                     </td>
                                 </tr>
@@ -256,8 +268,12 @@ export default function OrdersBillingDashboard() {
                                         </span>
                                     </td>
                                     <td className="px-4 py-3 text-right">
-                                        <button className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors">
-                                            <span className="material-icons text-lg text-primary">print</span>
+                                        <button
+                                            onClick={() => router.push(`/orders-billing/bills/${bill.id}`)}
+                                            className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                        >
+                                            View Bill
+                                            <span className="material-icons text-sm">arrow_forward</span>
                                         </button>
                                     </td>
                                 </tr>

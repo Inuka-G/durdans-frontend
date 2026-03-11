@@ -7,6 +7,22 @@ import {
 } from 'recharts';
 import { formatCurrency } from '@/constants/orders-billing';
 
+// ─── Mock RBAC ────────────────────────────────────────────────────────────────
+// In a real app this would come from an auth context / JWT
+const CURRENT_USER = {
+    name: 'Dr. Adrian S.',
+    role: 'ADMIN', // Change to 'RECEPTIONIST' to see the access-denied view
+    permissions: ['view_revenue', 'export_reports', 'view_audit_log'],
+};
+
+const MOCK_AUDIT_LOG = [
+    { id: 1, action: 'Revenue report viewed', user: 'Dr. Adrian S.', role: 'Admin', timestamp: '2023-10-25 09:14:22', ip: '192.168.1.101' },
+    { id: 2, action: 'Revenue report exported (PDF)', user: 'Dr. Adrian S.', role: 'Admin', timestamp: '2023-10-24 16:32:11', ip: '192.168.1.101' },
+    { id: 3, action: 'Revenue report viewed', user: 'Nimal P.', role: 'Manager', timestamp: '2023-10-24 11:05:44', ip: '192.168.1.110' },
+    { id: 4, action: 'Revenue report viewed', user: 'Dr. Adrian S.', role: 'Admin', timestamp: '2023-10-23 14:20:07', ip: '192.168.1.101' },
+    { id: 5, action: 'Revenue data refreshed', user: 'System', role: 'System', timestamp: '2023-10-23 00:00:00', ip: 'n/a' },
+];
+
 // ─── Data By Period ───────────────────────────────────────────────────────────
 
 type Period = '7' | '30' | '90' | '365';
@@ -151,31 +167,89 @@ function CustomTooltip({ active, payload, label }: any) {
 
 export default function RevenueAnalysisPage() {
     const [period, setPeriod] = useState<Period>('30');
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [showAuditLog, setShowAuditLog] = useState(false);
     const data = DATA_BY_PERIOD[period];
 
     const periodLabels: Record<Period, string> = { '7': 'Last 7 Days', '30': 'Last 30 Days', '90': 'Last 90 Days', '365': 'Last Year' };
 
+    const hasPermission = (perm: string) => CURRENT_USER.permissions.includes(perm);
+
+    const handleRefresh = () => {
+        setIsRefreshing(true);
+        setTimeout(() => setIsRefreshing(false), 1200);
+    };
+
+    const handleExport = () => {
+        if (!hasPermission('export_reports')) {
+            alert('You do not have permission to export revenue reports.');
+            return;
+        }
+        alert(`Exporting revenue report for ${periodLabels[period]}...`);
+    };
+
+    // ── RBAC Guard ────────────────────────────────────────────────────────────
+    if (!hasPermission('view_revenue')) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <div className="w-16 h-16 rounded-2xl bg-red-100 flex items-center justify-center">
+                    <span className="material-icons text-3xl text-red-600">lock</span>
+                </div>
+                <h2 className="text-xl font-bold text-slate-800">Access Restricted</h2>
+                <p className="text-sm text-slate-500 text-center max-w-xs">
+                    You do not have permission to view revenue reports.
+                    Please contact your system administrator.
+                </p>
+                <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-700 flex items-center gap-2">
+                    <span className="material-icons text-base">security</span>
+                    Required permission: <span className="font-mono font-bold">view_revenue</span>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div>
             {/* Header */}
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Revenue Analysis</h1>
                     <p className="text-sm text-slate-500 mt-1">Financial performance and revenue breakdown</p>
                 </div>
-                <div className="flex items-center gap-2">
-                    {(['7', '30', '90', '365'] as Period[]).map((p) => (
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Period buttons */}
+                    <div className="flex items-center gap-1">
+                        {(['7', '30', '90', '365'] as Period[]).map((p) => (
+                            <button
+                                key={p}
+                                onClick={() => setPeriod(p)}
+                                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${period === p
+                                        ? 'bg-primary text-white shadow-sm'
+                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                                    }`}
+                            >
+                                {periodLabels[p]}
+                            </button>
+                        ))}
+                    </div>
+                    {/* Refresh */}
+                    <button
+                        onClick={handleRefresh}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
+                        <span className={`material-icons text-base ${isRefreshing ? 'animate-spin' : ''}`}>refresh</span>
+                        {isRefreshing ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                    {/* Export */}
+                    {hasPermission('export_reports') && (
                         <button
-                            key={p}
-                            onClick={() => setPeriod(p)}
-                            className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${period === p
-                                    ? 'bg-primary text-white shadow-sm'
-                                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                                }`}
+                            onClick={handleExport}
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
                         >
-                            {periodLabels[p]}
+                            <span className="material-icons text-base">download</span>
+                            Export
                         </button>
-                    ))}
+                    )}
                 </div>
             </div>
 
@@ -205,12 +279,16 @@ export default function RevenueAnalysisPage() {
                     <p className="text-xl font-bold text-slate-800">{formatCurrency(data.stats.outstanding)}</p>
                     <p className="text-xs text-slate-500">Outstanding</p>
                 </div>
+                {/* NEW: Transactions KPI card */}
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                    <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center mb-2">
-                        <span className="material-icons text-violet-600">percent</span>
+                    <div className="flex items-center justify-between mb-2">
+                        <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center">
+                            <span className="material-icons text-violet-600">receipt</span>
+                        </div>
+                        <span className="text-xs font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">{data.stats.collectionRate}% rate</span>
                     </div>
-                    <p className="text-xl font-bold text-slate-800">{data.stats.collectionRate}%</p>
-                    <p className="text-xs text-slate-500">Collection Rate</p>
+                    <p className="text-xl font-bold text-slate-800">{data.stats.transactions.toLocaleString()}</p>
+                    <p className="text-xs text-slate-500">Transactions</p>
                 </div>
             </div>
 
@@ -314,6 +392,58 @@ export default function RevenueAnalysisPage() {
                     </table>
                 </div>
             </div>
+
+            {/* Security Audit Log */}
+            {hasPermission('view_audit_log') && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
+                    <button
+                        onClick={() => setShowAuditLog(v => !v)}
+                        className="w-full flex items-center justify-between text-left"
+                    >
+                        <div className="flex items-center gap-2">
+                            <span className="material-icons text-amber-600">security</span>
+                            <span className="font-bold text-amber-800">Security Audit Log</span>
+                            <span className="text-xs font-semibold text-amber-600 bg-amber-100 px-2 py-0.5 rounded-lg">
+                                Revenue report access history
+                            </span>
+                        </div>
+                        <span className="material-icons text-amber-600">
+                            {showAuditLog ? 'expand_less' : 'expand_more'}
+                        </span>
+                    </button>
+
+                    {showAuditLog && (
+                        <div className="mt-4 overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="text-xs font-bold text-amber-700 uppercase tracking-wider">
+                                        <th className="text-left pb-3">Action</th>
+                                        <th className="text-left pb-3">User</th>
+                                        <th className="text-left pb-3">Role</th>
+                                        <th className="text-left pb-3">Timestamp</th>
+                                        <th className="text-left pb-3">IP Address</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {MOCK_AUDIT_LOG.map((entry) => (
+                                        <tr key={entry.id} className="border-t border-amber-100">
+                                            <td className="py-2.5 font-medium text-amber-900">{entry.action}</td>
+                                            <td className="py-2.5 text-amber-800">{entry.user}</td>
+                                            <td className="py-2.5">
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-100 text-amber-700">
+                                                    {entry.role}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 font-mono text-xs text-amber-700">{entry.timestamp}</td>
+                                            <td className="py-2.5 font-mono text-xs text-amber-600">{entry.ip}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
