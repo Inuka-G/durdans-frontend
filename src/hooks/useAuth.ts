@@ -1,11 +1,10 @@
 import keycloak from"@/lib/keycloak";
 
-export function useRoles() {
- const roles = keycloak?.tokenParsed?.realm_access?.roles || [];
-
+export function useAuth() {
  return {
- roles,
- hasRole: (role: string) => roles.includes(role),
- hasAnyRole: (roleList: string[]) => Object.values(roleList).some(r => roles.includes(r))
+ token: keycloak.token,
+ user: keycloak.tokenParsed,
+ roles: keycloak.tokenParsed?.realm_access?.roles || [],
+ logout: () => keycloak.logout(),
  };
 }
