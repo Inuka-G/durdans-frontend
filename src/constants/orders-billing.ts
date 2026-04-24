@@ -34,7 +34,13 @@ export const ORDER_STATUS_COLORS: Record<string, string> = {
     PENDING: 'bg-amber-50 text-amber-700 border border-amber-200',
     IN_PROGRESS: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
     COMPLETED: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    CANCELLED: 'bg-red-50 text-red-700 border border-red-200',
+    SAMPLE_COLLECTED: 'bg-blue-50 text-blue-700 border border-blue-200',
+    REJECTED: 'bg-red-50 text-red-700 border border-red-200',
 };
+
+export const getOrderStatusColor = (status: string): string =>
+    ORDER_STATUS_COLORS[status] ?? 'bg-slate-50 text-slate-700 border border-slate-200';
 
 export const PAYMENT_STATUS_COLORS: Record<string, string> = {
     PAID: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
@@ -61,8 +67,10 @@ export const INVOICE_STATUS_COLORS: Record<string, string> = {
 // ==========================================
 export const CURRENCY_SYMBOL = 'LKR';
 
-export const formatCurrency = (amount: number): string => {
-    return `${CURRENCY_SYMBOL} ${amount.toLocaleString('en-LK', {
+export const formatCurrency = (amount: number | string | null | undefined): string => {
+    const numericAmount = Number(amount ?? 0);
+    const safeAmount = Number.isFinite(numericAmount) ? numericAmount : 0;
+    return `${CURRENCY_SYMBOL} ${safeAmount.toLocaleString('en-LK', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;

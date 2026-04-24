@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { MOCK_PHLEBOTOMY_WORKLIST, MOCK_PHLEBOTOMY_STATS, PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
+import { useEffect, useMemo, useState } from 'react';
+import { PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
+import { collectSample, getPhlebotomyWorklist, rejectSample } from '@/lib/api';
+import type { Sample, TubeType } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
 
@@ -9,18 +11,94 @@ export default function PhlebotomyWorklistPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [priorityFilter, setPriorityFilter] = useState('ALL');
     const [currentPage, setCurrentPage] = useState(1);
+    const [worklist, setWorklist] = useState<Sample[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+    const loadWorklist = async () => {
+        try {
+            setIsLoading(true);
+            setLoadError('');
+            const data = await getPhlebotomyWorklist(0, 100);
+            const list: Sample[] = (data?.content ?? data ?? []).map((item: any) => ({
+                id: String(item?.id ?? item?.sampleId ?? ''),
+                sampleId: item?.sampleId ?? '-',
+                orderId: item?.orderId ?? '-',
+                patient: {
+                    id: String(item?.patient?.id ?? item?.patientId ?? ''),
+                    pid: item?.patient?.pid ?? item?.pid ?? '-',
+                    name: item?.patient?.name ?? item?.patientName ?? '-',
+                    age: Number(item?.patient?.age ?? item?.age ?? 0),
+                    gender: (item?.patient?.gender ?? item?.gender ?? 'M') === 'FEMALE' ? 'F' : ((item?.patient?.gender ?? item?.gender ?? 'M') === 'F' ? 'F' : 'M'),
+                    wardRoom: item?.patient?.wardRoom ?? item?.wardRoom,
+                },
+                testType: item?.testType ?? (Array.isArray(item?.testCodes) ? item.testCodes.join(', ') : '-'),
+                testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
+                priority: item?.priority ?? 'NORMAL',
+                status: item?.status ?? 'PENDING_COLLECTION',
+                tubeTypes: (Array.isArray(item?.tubeTypes) ? item.tubeTypes : ['OTHER']) as TubeType[],
+                waitTimeMinutes: Number(item?.waitTimeMinutes ?? item?.waitTime ?? 0),
+            }));
+            setWorklist(list);
+        } catch (error) {
+            console.error('Failed to load phlebotomy worklist:', error);
+            setLoadError('Failed to load worklist. Please try again.');
+            setWorklist([]);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadWorklist();
+    }, []);
 
     const filtered = useMemo(() => {
-        return MOCK_PHLEBOTOMY_WORKLIST.filter((s) => {
+        return worklist.filter((s) => {
             const q = searchQuery.toLowerCase();
             const matchesSearch = !q || s.patient.name.toLowerCase().includes(q) || s.patient.pid.toLowerCase().includes(q) || s.orderId.toLowerCase().includes(q);
             const matchesPriority = priorityFilter === 'ALL' || s.priority === priorityFilter;
             return matchesSearch && matchesPriority;
         });
-    }, [searchQuery, priorityFilter]);
+    }, [worklist, searchQuery, priorityFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    const stats = {
+        pendingCollections: worklist.filter((s) => s.status === 'PENDING_COLLECTION').length,
+        urgentSamples: worklist.filter((s) => s.priority === 'URGENT' || s.priority === 'STAT').length,
+        collectedToday: worklist.filter((s) => s.status === 'COLLECTED').length,
+        rejections: worklist.filter((s) => s.status === 'REJECTED').length,
+    };
+
+    const handleCollect = async (sampleId: string) => {
+        try {
+            setActionLoadingId(sampleId);
+            await collectSample(sampleId, {});
+            await loadWorklist();
+            alert(`Collection started for ${sampleId}`);
+        } catch (error) {
+            console.error(`Failed to collect sample ${sampleId}:`, error);
+            alert('Failed to start collection. Please try again.');
+        } finally {
+            setActionLoadingId(null);
+        }
+    };
+
+    const handleReject = async (sampleId: string) => {
+        try {
+            setActionLoadingId(sampleId);
+            await rejectSample(sampleId, { rejectionReason: 'Rejected via worklist' });
+            await loadWorklist();
+            alert(`Rejected ${sampleId}`);
+        } catch (error) {
+            console.error(`Failed to reject sample ${sampleId}:`, error);
+            alert('Failed to reject sample. Please try again.');
+        } finally {
+            setActionLoadingId(null);
+        }
+    };
 
     return (
         <div>
@@ -32,10 +110,10 @@ export default function PhlebotomyWorklistPage() {
             {/* Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
-                    { label: 'Pending Collections', value: MOCK_PHLEBOTOMY_STATS.pendingCollections, icon: 'assignment', color: 'blue' },
-                    { label: 'Urgent Samples', value: MOCK_PHLEBOTOMY_STATS.urgentSamples, icon: 'warning', color: 'orange', badge: 'Action needed' },
-                    { label: 'Collected Today', value: MOCK_PHLEBOTOMY_STATS.collectedToday, icon: 'check_circle', color: 'emerald', badge: 'Shift Target: 80%' },
-                    { label: 'Rejections', value: MOCK_PHLEBOTOMY_STATS.rejections, icon: 'cancel', color: 'red', badge: '-0.4% improvement' },
+                    { label: 'Pending Collections', value: stats.pendingCollections, icon: 'assignment', color: 'blue' },
+                    { label: 'Urgent Samples', value: stats.urgentSamples, icon: 'warning', color: 'orange', badge: 'Action needed' },
+                    { label: 'Collected Today', value: stats.collectedToday, icon: 'check_circle', color: 'emerald', badge: 'Shift Target: 80%' },
+                    { label: 'Rejections', value: stats.rejections, icon: 'cancel', color: 'red', badge: '-0.4% improvement' },
                 ].map((s) => (
                     <div key={s.label} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                         <div className="flex items-center justify-between mb-2">
@@ -82,7 +160,11 @@ export default function PhlebotomyWorklistPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {paginated.length === 0 ? (
+                            {isLoading ? (
+                                <tr><td colSpan={6} className="text-center py-12 text-slate-400">Loading worklist...</td></tr>
+                            ) : loadError ? (
+                                <tr><td colSpan={6} className="text-center py-12 text-red-500">{loadError}</td></tr>
+                            ) : paginated.length === 0 ? (
                                 <tr><td colSpan={6} className="text-center py-12 text-slate-400">No samples match your search criteria</td></tr>
                             ) : paginated.map((sample) => (
                                 <tr key={sample.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
@@ -118,10 +200,10 @@ export default function PhlebotomyWorklistPage() {
                                     </td>
                                     <td className="px-4 py-3 text-right">
                                         <div className="flex justify-end gap-2">
-                                            <button onClick={() => alert(`Collection started for ${sample.sampleId}`)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors">
+                                            <button disabled={actionLoadingId === sample.sampleId} onClick={() => handleCollect(sample.sampleId)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                                                 <span className="material-icons text-sm mr-1 align-middle">play_arrow</span>Collect
                                             </button>
-                                            <button onClick={() => alert(`Rejected ${sample.sampleId}`)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors">
+                                            <button disabled={actionLoadingId === sample.sampleId} onClick={() => handleReject(sample.sampleId)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                                                 <span className="material-icons text-sm mr-1 align-middle">cancel</span>Reject
                                             </button>
                                         </div>

@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { MOCK_COLLECTION_HISTORY, PRIORITY_COLORS } from '@/constants/sample-lifecycle';
+import { useEffect, useState, useMemo } from 'react';
+import { PRIORITY_COLORS } from '@/constants/sample-lifecycle';
+import { getCollectionHistory } from '@/lib/api';
+import type { CollectionHistoryEntry } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
 const STATUS_COLORS: Record<string, string> = { COLLECTED: 'bg-emerald-100 text-emerald-700', REJECTED: 'bg-red-100 text-red-700', IN_TRANSIT: 'bg-cyan-100 text-cyan-700' };
@@ -10,21 +12,48 @@ export default function CollectionHistoryPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('All Status');
     const [currentPage, setCurrentPage] = useState(1);
+    const [collectionHistory, setCollectionHistory] = useState<CollectionHistoryEntry[]>([]);
+
+    useEffect(() => {
+        const loadCollectionHistory = async () => {
+            try {
+                const data = await getCollectionHistory(0, 100);
+                const rows = (data?.content ?? data ?? []).map((item: any) => ({
+                    id: String(item?.id ?? item?.sampleId ?? ''),
+                    sampleId: item?.sampleId ?? '-',
+                    patientName: item?.patientName ?? '-',
+                    pid: item?.pid ?? '-',
+                    testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
+                    priority: item?.priority ?? 'NORMAL',
+                    status: item?.status ?? 'IN_TRANSIT',
+                    collectedAt: item?.collectedAt ? new Date(item.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-',
+                    collectedBy: item?.collectedBy ?? '-',
+                    waitTime: Number(item?.waitTime ?? 0),
+                }));
+                setCollectionHistory(rows);
+            } catch (error) {
+                console.error('Failed to fetch collection history:', error);
+                setCollectionHistory([]);
+            }
+        };
+
+        loadCollectionHistory();
+    }, []);
 
     const filtered = useMemo(() => {
-        return MOCK_COLLECTION_HISTORY.filter((h) => {
+        return collectionHistory.filter((h) => {
             const q = searchQuery.toLowerCase();
             const matchesSearch = !q || h.patientName.toLowerCase().includes(q) || h.sampleId.toLowerCase().includes(q) || h.pid.toLowerCase().includes(q);
             const matchesStatus = statusFilter === 'All Status' || h.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
-    }, [searchQuery, statusFilter]);
+    }, [collectionHistory, searchQuery, statusFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-    const collected = MOCK_COLLECTION_HISTORY.filter(h => h.status === 'COLLECTED').length;
-    const rejected = MOCK_COLLECTION_HISTORY.filter(h => h.status === 'REJECTED').length;
+    const collected = collectionHistory.filter(h => h.status === 'COLLECTED').length;
+    const rejected = collectionHistory.filter(h => h.status === 'REJECTED').length;
 
     return (
         <div>
@@ -37,7 +66,7 @@ export default function CollectionHistoryPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center mb-2"><span className="material-icons text-blue-600">history</span></div>
-                    <p className="text-2xl font-bold text-slate-800">{MOCK_COLLECTION_HISTORY.length}</p>
+                    <p className="text-2xl font-bold text-slate-800">{collectionHistory.length}</p>
                     <p className="text-xs text-slate-500">Total Collections</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">

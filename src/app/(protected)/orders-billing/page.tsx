@@ -1,84 +1,75 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TestOrder, Bill } from '@/types/orders-billing';
 import { formatCurrency, ORDER_STATUS_COLORS, PAYMENT_STATUS_COLORS } from '@/constants/orders-billing';
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockOrders: TestOrder[] = [
-    {
-        id: '1', orderId: 'ORD-55210', patientId: 'DH-88291',
-        patientName: 'Anura Kumara J.', patientAge: 42, patientGender: 'Male',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '1', testCode: 'LBT-001', testName: 'CBC', category: 'Hematology', price: 1200 },
-            { testId: '2', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-            { testId: '3', testCode: 'LBT-011', testName: 'FBS', category: 'Biochemistry', price: 850 },
-        ],
-        status: 'IN_PROGRESS', subtotal: 4500, serviceCharge: 225, discount: 0, totalAmount: 4725,
-    },
-    {
-        id: '2', orderId: 'ORD-55211', patientId: 'DH-88302',
-        patientName: 'Nilmini Perera', patientAge: 35, patientGender: 'Female',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '4', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-            { testId: '5', testCode: 'LBT-012', testName: 'Vitamin D', category: 'Biochemistry', price: 3500 },
-        ],
-        status: 'PENDING', subtotal: 5300, serviceCharge: 265, discount: 0, totalAmount: 5565,
-    },
-];
-
-const mockBills: Bill[] = [
-    {
-        id: '1', billId: 'INV-99042', orderId: 'ORD-55210',
-        patientId: 'DH-88291', patientName: 'Anura Kumara J.',
-        patientPhone: '+94 77 123 4567', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [{ testCode: 'LBT-001', testName: 'Complete Blood Count (CBC)', quantity: 1, unitPrice: 1200, totalPrice: 1200 }],
-        subtotal: 4500, serviceCharge: 0, discount: 0, totalAmount: 4500,
-        paidAmount: 4500, outstandingAmount: 0, paymentStatus: 'PAID', payments: [],
-    },
-    {
-        id: '2', billId: 'INV-99043', orderId: 'ORD-55211',
-        patientId: 'DH-88302', patientName: 'Nilmini Perera',
-        patientPhone: '+94 77 987 6543', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [], subtotal: 12800, serviceCharge: 0, discount: 0, totalAmount: 12800,
-        paidAmount: 5000, outstandingAmount: 7800, paymentStatus: 'PARTIAL', payments: [],
-    },
-];
-
-// ─── Stats per period ─────────────────────────────────────────────────────────
-
-type Period = '7' | '30' | '90';
-
-type PeriodStats = {
-    testOrdersToday: number;
-    overduePayments: number;
-    partialPayments: number;
-    totalRevenueToday: number;
-    trend: string;
-};
-
-const STATS_BY_PERIOD: Record<Period, PeriodStats> = {
-    '7': { testOrdersToday: 124, overduePayments: 18, partialPayments: 12, totalRevenueToday: 452300, trend: '+8%' },
-    '30': { testOrdersToday: 540, overduePayments: 42, partialPayments: 35, totalRevenueToday: 1920000, trend: '+12%' },
-    '90': { testOrdersToday: 1620, overduePayments: 98, partialPayments: 87, totalRevenueToday: 5840000, trend: '+15%' },
-};
+import { getOrders, getOrdersBillingStats } from '@/lib/api';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
 export default function OrdersBillingDashboard() {
     const router = useRouter();
-    const [period, setPeriod] = useState<Period>('7');
-    const stats = STATS_BY_PERIOD[period];
 
-    const periodLabels: Record<Period, string> = { '7': 'Last 7 days', '30': 'Last 30 days', '90': 'Last 90 days' };
+    const [orders, setOrders] = useState<TestOrder[]>([]);
+    const [stats, setStats] = useState({
+        testOrdersToday: 0,
+        overduePayments: 0,
+        partialPayments: 0,
+        totalRevenueToday: 0,
+        trend: '0%',
+    });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    const cyclePeriod = () => {
-        setPeriod((p) => (p === '7' ? '30' : p === '30' ? '90' : '7'));
-    };
+    // WHY: Fetch real data on mount — replaces hardcoded mock arrays
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const [ordersData, statsData] = await Promise.all([
+                    getOrders(0, 5),
+                    getOrdersBillingStats(),
+                ]);
+
+                // Map backend response to frontend TestOrder type
+                const mappedOrders: TestOrder[] = (ordersData?.content || []).map((o: any) => ({
+                    id: o.id,
+                    orderId: o.orderId,
+                    patientId: o.patientId,
+                    patientName: o.patientName || o.patientId,
+                    patientAge: o.patientAge || 0,
+                    patientGender: o.patientGender || '',
+                    orderDate: o.orderDate ? new Date(o.orderDate).toLocaleDateString() : '',
+                    tests: (o.tests || []).map((t: any) => ({
+                        testId: t.testId,
+                        testCode: t.testCode || '',
+                        testName: t.testName || '',
+                        category: t.category || '',
+                        price: t.price || 0,
+                    })),
+                    status: o.status,
+                    subtotal: o.subtotal || 0,
+                    serviceCharge: o.serviceCharge || 0,
+                    discount: o.discount || 0,
+                    totalAmount: o.totalAmount || (o.tests || []).reduce((sum: number, t: any) => sum + (t.price || 0), 0),
+                }));
+
+                setOrders(mappedOrders);
+                setStats(statsData || stats);
+
+            } catch (err: any) {
+                console.error('Failed to fetch orders billing data:', err);
+                setError('Failed to load data. Please refresh the page.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchData();
+    }, []);
 
     return (
         <div>
@@ -90,14 +81,14 @@ export default function OrdersBillingDashboard() {
                         Manage laboratory test orders, billing statuses, and financial summaries.
                     </p>
                 </div>
-                <button
-                    onClick={cyclePeriod}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
-                >
-                    <span className="material-icons text-lg">calendar_today</span>
-                    {periodLabels[period]}
-                </button>
             </div>
+
+            {/* ── Error Message ── */}
+            {error && (
+                <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
+                    {error}
+                </div>
+            )}
 
             {/* ── Stats Grid ── */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
@@ -181,45 +172,60 @@ export default function OrdersBillingDashboard() {
                     </button>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                <th className="px-5 py-3 border-b border-slate-100 bg-slate-50/50">Order ID</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Tests</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Total</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {mockOrders.map((order) => (
-                                <tr key={order.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-5 py-3 font-semibold text-slate-700">{order.orderId}</td>
-                                    <td className="px-4 py-3">
-                                        <p className="font-medium text-slate-700">{order.patientName}</p>
-                                        <p className="text-xs text-slate-400">{order.patientId}</p>
-                                    </td>
-                                    <td className="px-4 py-3 text-slate-500">{order.tests.map(t => t.testName).join(', ')}</td>
-                                    <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${ORDER_STATUS_COLORS[order.status]}`}>
-                                            {order.status.replace('_', ' ')}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 font-semibold text-slate-700">{formatCurrency(order.totalAmount)}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => router.push(`/orders-billing/orders/${order.id}`)}
-                                            className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                                        >
-                                            View Order
-                                            <span className="material-icons text-sm">arrow_forward</span>
-                                        </button>
-                                    </td>
+                    {loading ? (
+                        <div className="flex items-center justify-center py-12">
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                            <span className="ml-3 text-slate-500 text-sm">Loading orders...</span>
+                        </div>
+                    ) : orders.length === 0 ? (
+                        <div className="text-center py-12 text-slate-400 text-sm">
+                            No orders found.
+                        </div>
+                    ) : (
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                    <th className="px-5 py-3 border-b border-slate-100 bg-slate-50/50">Order ID</th>
+                                    <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient</th>
+                                    <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Tests</th>
+                                    <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
+                                    <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Total</th>
+                                    <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Action</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {orders.map((order) => (
+                                    <tr key={order.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
+                                        <td className="px-5 py-3 font-semibold text-slate-700">{order.orderId}</td>
+                                        <td className="px-4 py-3">
+                                            <p className="font-medium text-slate-700">{order.patientName}</p>
+                                            <p className="text-xs text-slate-400">{order.patientId}</p>
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-500">
+                                            {order.tests.map(t => t.testName).join(', ')}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${ORDER_STATUS_COLORS[order.status]}`}>
+                                                {order.status.replace('_', ' ')}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 font-semibold text-slate-700">
+                                            {formatCurrency(order.totalAmount)}
+                                        </td>
+                                        <td className="px-4 py-3 text-right">
+                                            <button
+                                                onClick={() => router.push(`/orders-billing/orders/${order.id}`)}
+                                                className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                            >
+                                                View Order
+                                                <span className="material-icons text-sm">arrow_forward</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
             </div>
 
@@ -234,52 +240,8 @@ export default function OrdersBillingDashboard() {
                         View All →
                     </button>
                 </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                <th className="px-5 py-3 border-b border-slate-100 bg-slate-50/50">Bill ID</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Total</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Paid</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Outstanding</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {mockBills.map((bill) => (
-                                <tr key={bill.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-5 py-3 font-semibold text-slate-700">{bill.billId}</td>
-                                    <td className="px-4 py-3">
-                                        <p className="font-medium text-slate-700">{bill.patientName}</p>
-                                        <p className="text-xs text-slate-400">{bill.patientId}</p>
-                                    </td>
-                                    <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurrency(bill.totalAmount)}</td>
-                                    <td className="px-4 py-3 text-right text-slate-600">{formatCurrency(bill.paidAmount)}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        <span className={`font-semibold ${bill.outstandingAmount > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                                            {formatCurrency(bill.outstandingAmount)}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PAYMENT_STATUS_COLORS[bill.paymentStatus]}`}>
-                                            {bill.paymentStatus}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => router.push(`/orders-billing/bills/${bill.id}`)}
-                                            className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                                        >
-                                            View Bill
-                                            <span className="material-icons text-sm">arrow_forward</span>
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                <div className="text-center py-12 text-slate-400 text-sm">
+                    Bills are loaded per order. Click "View Order" to see the bill.
                 </div>
             </div>
         </div>

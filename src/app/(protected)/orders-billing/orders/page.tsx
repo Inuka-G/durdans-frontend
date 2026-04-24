@@ -1,104 +1,105 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TestOrder } from '@/types/orders-billing';
-import { formatCurrency, ORDER_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockOrders: TestOrder[] = [
-    {
-        id: '1', orderId: 'ORD-55210', patientId: 'DH-88291',
-        patientName: 'Anura Kumara J.', patientAge: 42, patientGender: 'Male',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '1', testCode: 'LBT-001', testName: 'CBC', category: 'Hematology', price: 1200 },
-            { testId: '2', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-            { testId: '3', testCode: 'LBT-011', testName: 'FBS', category: 'Biochemistry', price: 850 },
-        ],
-        status: 'IN_PROGRESS', subtotal: 4500, serviceCharge: 225, discount: 0, totalAmount: 4725,
-    },
-    {
-        id: '2', orderId: 'ORD-55211', patientId: 'DH-88302',
-        patientName: 'Nilmini Perera', patientAge: 35, patientGender: 'Female',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '4', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-            { testId: '5', testCode: 'LBT-012', testName: 'Vitamin D', category: 'Biochemistry', price: 3500 },
-        ],
-        status: 'PENDING', subtotal: 5300, serviceCharge: 265, discount: 0, totalAmount: 5565,
-    },
-    {
-        id: '3', orderId: 'ORD-55212', patientId: 'DH-77102',
-        patientName: 'Kamala Perera', patientAge: 58, patientGender: 'Female',
-        orderDate: '2023-10-23',
-        tests: [
-            { testId: '6', testCode: 'LBT-001', testName: 'CBC', category: 'Hematology', price: 1200 },
-            { testId: '7', testCode: 'LBT-008', testName: 'Urine Full Report', category: 'Urinalysis', price: 950 },
-        ],
-        status: 'COMPLETED', subtotal: 2150, serviceCharge: 107.5, discount: 0, totalAmount: 2257.5,
-    },
-    {
-        id: '4', orderId: 'ORD-55213', patientId: 'DH-65234',
-        patientName: 'Rohan Fernando', patientAge: 45, patientGender: 'Male',
-        orderDate: '2023-10-23',
-        tests: [{ testId: '8', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 }],
-        status: 'COMPLETED', subtotal: 2450, serviceCharge: 122.5, discount: 0, totalAmount: 2572.5,
-    },
-    {
-        id: '5', orderId: 'ORD-55214', patientId: 'DH-54112',
-        patientName: 'Nimal Silva', patientAge: 30, patientGender: 'Male',
-        orderDate: '2023-10-22',
-        tests: [
-            { testId: '9', testCode: 'LBT-011', testName: 'FBS', category: 'Biochemistry', price: 850 },
-            { testId: '10', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-        ],
-        status: 'PENDING', subtotal: 2650, serviceCharge: 132.5, discount: 0, totalAmount: 2782.5,
-    },
-    {
-        id: '6', orderId: 'ORD-55215', patientId: 'DH-43201',
-        patientName: 'Sunethra Jayawardena', patientAge: 62, patientGender: 'Female',
-        orderDate: '2023-10-22',
-        tests: [
-            { testId: '11', testCode: 'LBT-001', testName: 'CBC', category: 'Hematology', price: 1200 },
-            { testId: '12', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-            { testId: '13', testCode: 'LBT-012', testName: 'Vitamin D', category: 'Biochemistry', price: 3500 },
-        ],
-        status: 'IN_PROGRESS', subtotal: 7150, serviceCharge: 357.5, discount: 0, totalAmount: 7507.5,
-    },
-];
+import { formatCurrency, getOrderStatusColor, formatDate } from '@/constants/orders-billing';
+import { getOrders } from '@/lib/api';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 const PAGE_SIZE = 5;
 
 export default function AllOrdersPage() {
     const router = useRouter();
+
+    // ── Data State ─────────────────────────────────────────────────────────────
+    const [orders, setOrders] = useState<TestOrder[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    // ── Filter State ───────────────────────────────────────────────────────────
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
     const [currentPage, setCurrentPage] = useState(1);
 
+    // ── Fetch Orders ───────────────────────────────────────────────────────────
+    useEffect(() => {
+        const fetchOrders = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+                // Fetch a large page to support client-side filtering
+                const data = await getOrders(0, 100);
+                const list = data?.content ?? data ?? [];
+                const normalizedOrders = (Array.isArray(list) ? list : []).map((order: any) => ({
+                    ...order,
+                    totalAmount: Number(order?.totalAmount ?? order?.subtotal ?? 0),
+                }));
+                setOrders(normalizedOrders);
+            } catch (err: any) {
+                setError(err?.message || 'Failed to load orders.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchOrders();
+    }, []);
+
+    // ── Stats ──────────────────────────────────────────────────────────────────
     const stats = {
-        total: mockOrders.length,
-        pending: mockOrders.filter(o => o.status === 'PENDING').length,
-        inProgress: mockOrders.filter(o => o.status === 'IN_PROGRESS').length,
-        completed: mockOrders.filter(o => o.status === 'COMPLETED').length,
+        total: orders.length,
+        pending: orders.filter(o => o.status === 'PENDING').length,
+        inProgress: orders.filter(o => o.status === 'IN_PROGRESS').length,
+        completed: orders.filter(o => o.status === 'COMPLETED').length,
     };
 
+    // ── Client-side Filtering ──────────────────────────────────────────────────
     const filtered = useMemo(() => {
-        return mockOrders.filter((o) => {
+        return orders.filter((o) => {
             const q = searchQuery.toLowerCase();
-            const matchesSearch = !q || o.orderId.toLowerCase().includes(q) || o.patientName.toLowerCase().includes(q) || o.patientId.toLowerCase().includes(q);
+            const matchesSearch =
+                !q ||
+                o.orderId?.toLowerCase().includes(q) ||
+                o.patientName?.toLowerCase().includes(q) ||
+                o.patientId?.toLowerCase().includes(q);
             const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
-    }, [searchQuery, statusFilter]);
+    }, [orders, searchQuery, statusFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     const handleSearch = (v: string) => { setSearchQuery(v); setCurrentPage(1); };
     const handleStatus = (v: StatusFilter) => { setStatusFilter(v); setCurrentPage(1); };
+
+    // ── Loading State ──────────────────────────────────────────────────────────
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-slate-300 animate-spin">progress_activity</span>
+                <p className="text-sm text-slate-400 font-medium">Loading orders...</p>
+            </div>
+        );
+    }
+
+    // ── Error State ────────────────────────────────────────────────────────────
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-red-300">error_outline</span>
+                <h2 className="text-xl font-bold text-slate-700">Failed to Load Orders</h2>
+                <p className="text-sm text-red-400">{error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-primary border border-primary/30 rounded-xl hover:bg-primary/5 transition-colors"
+                >
+                    <span className="material-icons text-base">refresh</span>
+                    Try Again
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div>
@@ -186,7 +187,9 @@ export default function AllOrdersPage() {
                             {paginated.length === 0 ? (
                                 <tr>
                                     <td colSpan={8} className="text-center py-12 text-slate-400">
-                                        No orders found matching your search.
+                                        {orders.length === 0
+                                            ? 'No orders available.'
+                                            : 'No orders found matching your search.'}
                                     </td>
                                 </tr>
                             ) : (
@@ -199,10 +202,12 @@ export default function AllOrdersPage() {
                                         </td>
                                         <td className="px-4 py-3 text-slate-500">{order.patientId}</td>
                                         <td className="px-4 py-3 text-slate-500">{formatDate(order.orderDate)}</td>
-                                        <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">{order.tests.map(t => t.testName).join(', ')}</td>
+                                        <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">
+                                            {(order.tests ?? []).map(t => t.testName).join(', ')}
+                                        </td>
                                         <td className="px-4 py-3 font-semibold text-slate-700">{formatCurrency(order.totalAmount)}</td>
                                         <td className="px-4 py-3">
-                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${ORDER_STATUS_COLORS[order.status]}`}>
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${getOrderStatusColor(order.status)}`}>
                                                 {order.status.replace('_', ' ')}
                                             </span>
                                         </td>
