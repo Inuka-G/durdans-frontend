@@ -1,0 +1,86 @@
+'use client';
+
+import { MOCK_QC_RUNS, QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
+
+export default function QCDashboardPage() {
+    const passCount = MOCK_QC_RUNS.filter(r => r.status === 'PASS').length;
+    const failCount = MOCK_QC_RUNS.filter(r => r.status === 'FAIL').length;
+    const warnCount = MOCK_QC_RUNS.filter(r => r.status === 'WARN').length;
+
+    return (
+        <div>
+            <div className="mb-6">
+                <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Laboratory › Quality Control</p>
+                <h1 className="text-2xl font-bold text-slate-800 mt-0.5">QC Dashboard</h1>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+                {[
+                    { label: 'Total QC Runs', value: MOCK_QC_RUNS.length, icon: 'assessment', color: 'blue' },
+                    { label: 'Passed', value: passCount, icon: 'check_circle', color: 'emerald' },
+                    { label: 'Warnings', value: warnCount, icon: 'warning', color: 'amber' },
+                    { label: 'Failures', value: failCount, icon: 'cancel', color: 'red' },
+                ].map((s) => (
+                    <div key={s.label} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                        <div className={`w-10 h-10 rounded-xl bg-${s.color}-100 flex items-center justify-center mb-2`}>
+                            <span className={`material-icons text-${s.color}-600`}>{s.icon}</span>
+                        </div>
+                        <p className="text-2xl font-bold text-slate-800">{s.value}</p>
+                        <p className="text-xs text-slate-500">{s.label}</p>
+                    </div>
+                ))}
+            </div>
+
+            {/* Failures/Warnings Banner */}
+            {failCount > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded-2xl px-5 py-3 mb-6 flex items-center gap-3">
+                    <span className="material-icons text-red-600">error</span>
+                    <p className="text-sm text-red-700 font-medium">{failCount} QC run(s) failed. Instruments with failed QC should not be used until corrective action is taken.</p>
+                </div>
+            )}
+
+            {/* QC Runs Table */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60">
+                <div className="px-5 py-4 border-b border-slate-100">
+                    <h3 className="text-sm font-bold text-slate-700">Today&apos;s QC Runs</h3>
+                </div>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                <th className="px-5 py-3 border-b border-slate-100 bg-slate-50/50">Instrument</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Test Group</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Level</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Result</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Expected</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">SD</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">By</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {MOCK_QC_RUNS.map((qc) => {
+                                const cfg = QC_STATUS_CONFIG[qc.status];
+                                return (
+                                    <tr key={qc.id} className={`border-b border-slate-50 last:border-0 transition-colors ${qc.status === 'FAIL' ? 'bg-red-50/50' : 'hover:bg-slate-50/50'}`}>
+                                        <td className="px-5 py-3 font-semibold text-slate-700">{qc.instrument}</td>
+                                        <td className="px-4 py-3 text-slate-700">{qc.testGroup}</td>
+                                        <td className="px-4 py-3 text-slate-500">{qc.level}</td>
+                                        <td className="px-4 py-3 font-semibold text-slate-800">{qc.result}</td>
+                                        <td className="px-4 py-3 text-slate-500">{qc.expected}</td>
+                                        <td className="px-4 py-3 text-slate-500">{qc.sd}</td>
+                                        <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${cfg.className}`}>{cfg.label}</span></td>
+                                        <td className="px-4 py-3 text-slate-500 text-xs">{qc.performedBy}</td>
+                                        <td className="px-4 py-3 text-slate-500">{qc.timestamp}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    );
+}
