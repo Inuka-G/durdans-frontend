@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
     XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import { formatCurrency } from '@/constants/orders-billing';
+import { getBills } from '@/lib/api';
 
 // ─── Mock RBAC ────────────────────────────────────────────────────────────────
 // In a real app this would come from an auth context / JWT
@@ -26,126 +27,16 @@ const MOCK_AUDIT_LOG = [
 // ─── Data By Period ───────────────────────────────────────────────────────────
 
 type Period = '7' | '30' | '90' | '365';
+const PERIOD_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
 
-const DATA_BY_PERIOD: Record<Period, {
-    chartData: { label: string; revenue: number; collections: number; outstanding: number }[];
-    stats: { totalRevenue: number; totalCollections: number; outstanding: number; growth: string; collectionRate: number; transactions: number };
-    paymentMethods: { name: string; value: number; color: string }[];
-    categoryRevenue: { category: string; revenue: number; orders: number }[];
-    topTests: { name: string; orders: number; revenue: number; trend: string; up: boolean }[];
-}> = {
-    '7': {
-        chartData: [
-            { label: 'Mon', revenue: 180000, collections: 160000, outstanding: 20000 },
-            { label: 'Tue', revenue: 210000, collections: 195000, outstanding: 15000 },
-            { label: 'Wed', revenue: 165000, collections: 150000, outstanding: 15000 },
-            { label: 'Thu', revenue: 195000, collections: 180000, outstanding: 15000 },
-            { label: 'Fri', revenue: 230000, collections: 210000, outstanding: 20000 },
-            { label: 'Sat', revenue: 150000, collections: 140000, outstanding: 10000 },
-            { label: 'Sun', revenue: 90000, collections: 85000, outstanding: 5000 },
-        ],
-        stats: { totalRevenue: 1220000, totalCollections: 1120000, outstanding: 100000, growth: '+8.2%', collectionRate: 91.8, transactions: 124 },
-        paymentMethods: [
-            { name: 'Cash', value: 38, color: '#3b82f6' },
-            { name: 'Credit Card', value: 28, color: '#10b981' },
-            { name: 'Insurance', value: 22, color: '#f59e0b' },
-            { name: 'Bank Transfer', value: 12, color: '#8b5cf6' },
-        ],
-        categoryRevenue: [
-            { category: 'Biochemistry', revenue: 620000, orders: 312 },
-            { category: 'Hematology', revenue: 480000, orders: 240 },
-            { category: 'Urinalysis', revenue: 180000, orders: 210 },
-        ],
-        topTests: [
-            { name: 'Complete Blood Count (CBC)', orders: 68, revenue: 81600, trend: '+12%', up: true },
-            { name: 'Lipid Profile', orders: 45, revenue: 110250, trend: '+8%', up: true },
-            { name: 'Fasting Blood Sugar', orders: 42, revenue: 35700, trend: '+5%', up: true },
-            { name: 'HbA1c', orders: 38, revenue: 68400, trend: '-2%', up: false },
-            { name: 'Liver Function Test', orders: 29, revenue: 63800, trend: '+15%', up: true },
-        ],
-    },
-    '30': {
-        chartData: [
-            { label: 'Wk 1', revenue: 820000, collections: 750000, outstanding: 70000 },
-            { label: 'Wk 2', revenue: 932000, collections: 880000, outstanding: 52000 },
-            { label: 'Wk 3', revenue: 1105000, collections: 1020000, outstanding: 85000 },
-            { label: 'Wk 4', revenue: 983000, collections: 910000, outstanding: 73000 },
-        ],
-        stats: { totalRevenue: 3840000, totalCollections: 3560000, outstanding: 280000, growth: '+12.4%', collectionRate: 92.7, transactions: 540 },
-        paymentMethods: [
-            { name: 'Cash', value: 35, color: '#3b82f6' },
-            { name: 'Credit Card', value: 30, color: '#10b981' },
-            { name: 'Insurance', value: 23, color: '#f59e0b' },
-            { name: 'Bank Transfer', value: 12, color: '#8b5cf6' },
-        ],
-        categoryRevenue: [
-            { category: 'Biochemistry', revenue: 1620000, orders: 810 },
-            { category: 'Hematology', revenue: 1280000, orders: 640 },
-            { category: 'Urinalysis', revenue: 480000, orders: 560 },
-        ],
-        topTests: [
-            { name: 'Complete Blood Count (CBC)', orders: 312, revenue: 374400, trend: '+12%', up: true },
-            { name: 'Lipid Profile', orders: 198, revenue: 485100, trend: '+8%', up: true },
-            { name: 'Fasting Blood Sugar', orders: 178, revenue: 151300, trend: '+5%', up: true },
-            { name: 'HbA1c', orders: 167, revenue: 300600, trend: '-2%', up: false },
-            { name: 'Liver Function Test', orders: 134, revenue: 294800, trend: '+15%', up: true },
-        ],
-    },
-    '90': {
-        chartData: [
-            { label: 'Aug', revenue: 975000, collections: 900000, outstanding: 75000 },
-            { label: 'Sep', revenue: 1230000, collections: 1150000, outstanding: 80000 },
-            { label: 'Oct', revenue: 1180000, collections: 1080000, outstanding: 100000 },
-        ],
-        stats: { totalRevenue: 3385000, totalCollections: 3130000, outstanding: 255000, growth: '+15.8%', collectionRate: 92.5, transactions: 1620 },
-        paymentMethods: [
-            { name: 'Cash', value: 37, color: '#3b82f6' },
-            { name: 'Credit Card', value: 29, color: '#10b981' },
-            { name: 'Insurance', value: 22, color: '#f59e0b' },
-            { name: 'Bank Transfer', value: 12, color: '#8b5cf6' },
-        ],
-        categoryRevenue: [
-            { category: 'Biochemistry', revenue: 1860000, orders: 930 },
-            { category: 'Hematology', revenue: 1440000, orders: 720 },
-            { category: 'Urinalysis', revenue: 540000, orders: 630 },
-        ],
-        topTests: [
-            { name: 'Complete Blood Count (CBC)', orders: 520, revenue: 624000, trend: '+18%', up: true },
-            { name: 'Lipid Profile', orders: 390, revenue: 955500, trend: '+12%', up: true },
-            { name: 'Fasting Blood Sugar', orders: 340, revenue: 289000, trend: '+8%', up: true },
-            { name: 'HbA1c', orders: 280, revenue: 504000, trend: '+3%', up: true },
-            { name: 'Liver Function Test', orders: 220, revenue: 484000, trend: '+20%', up: true },
-        ],
-    },
-    '365': {
-        chartData: [
-            { label: 'Jan', revenue: 7200000, collections: 6500000, outstanding: 700000 },
-            { label: 'Mar', revenue: 7800000, collections: 7200000, outstanding: 600000 },
-            { label: 'May', revenue: 8400000, collections: 7900000, outstanding: 500000 },
-            { label: 'Jul', revenue: 9100000, collections: 8600000, outstanding: 500000 },
-            { label: 'Sep', revenue: 9800000, collections: 9200000, outstanding: 600000 },
-            { label: 'Nov', revenue: 10200000, collections: 9700000, outstanding: 500000 },
-        ],
-        stats: { totalRevenue: 52500000, totalCollections: 49100000, outstanding: 3400000, growth: '+22.4%', collectionRate: 93.5, transactions: 12480 },
-        paymentMethods: [
-            { name: 'Cash', value: 40, color: '#3b82f6' },
-            { name: 'Credit Card', value: 29, color: '#10b981' },
-            { name: 'Insurance', value: 20, color: '#f59e0b' },
-            { name: 'Bank Transfer', value: 11, color: '#8b5cf6' },
-        ],
-        categoryRevenue: [
-            { category: 'Biochemistry', revenue: 22000000, orders: 11000 },
-            { category: 'Hematology', revenue: 18000000, orders: 9000 },
-            { category: 'Urinalysis', revenue: 6500000, orders: 7600 },
-        ],
-        topTests: [
-            { name: 'Complete Blood Count (CBC)', orders: 4200, revenue: 5040000, trend: '+22%', up: true },
-            { name: 'Lipid Profile', orders: 3100, revenue: 7595000, trend: '+18%', up: true },
-            { name: 'Fasting Blood Sugar', orders: 2800, revenue: 2380000, trend: '+14%', up: true },
-            { name: 'HbA1c', orders: 2100, revenue: 3780000, trend: '+11%', up: true },
-            { name: 'Liver Function Test', orders: 1680, revenue: 3696000, trend: '+25%', up: true },
-        ],
-    },
+type BillLike = {
+    billDate?: string;
+    orderDate?: string;
+    totalAmount?: number;
+    paidAmount?: number;
+    outstandingAmount?: number;
+    tests?: Array<{ category?: string; testName?: string; quantity?: number; totalPrice?: number; unitPrice?: number }>;
+    payments?: Array<{ paymentMethod?: string; method?: string; amount?: number }>;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -169,15 +60,27 @@ export default function RevenueAnalysisPage() {
     const [period, setPeriod] = useState<Period>('30');
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [showAuditLog, setShowAuditLog] = useState(false);
-    const data = DATA_BY_PERIOD[period];
+    const [bills, setBills] = useState<BillLike[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     const periodLabels: Record<Period, string> = { '7': 'Last 7 Days', '30': 'Last 30 Days', '90': 'Last 90 Days', '365': 'Last Year' };
 
     const hasPermission = (perm: string) => CURRENT_USER.permissions.includes(perm);
 
-    const handleRefresh = () => {
+    const handleRefresh = async () => {
         setIsRefreshing(true);
-        setTimeout(() => setIsRefreshing(false), 1200);
+        try {
+            setError(null);
+            const data = await getBills(0, 500);
+            const list = data?.content ?? data ?? [];
+            setBills(Array.isArray(list) ? list : []);
+        } catch (err: any) {
+            setError(err?.message || 'Failed to refresh revenue data.');
+        } finally {
+            setIsRefreshing(false);
+            setLoading(false);
+        }
     };
 
     const handleExport = () => {
@@ -187,6 +90,146 @@ export default function RevenueAnalysisPage() {
         }
         alert(`Exporting revenue report for ${periodLabels[period]}...`);
     };
+
+    useEffect(() => {
+        const fetchRevenueData = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+                const data = await getBills(0, 500);
+                const list = data?.content ?? data ?? [];
+                setBills(Array.isArray(list) ? list : []);
+            } catch (err: any) {
+                setError(err?.message || 'Failed to load revenue analysis.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchRevenueData();
+    }, []);
+
+    const analytics = useMemo(() => {
+        const now = new Date();
+        const periodDays = Number(period);
+        const startDate = new Date(now);
+        startDate.setDate(now.getDate() - periodDays);
+
+        const inPeriod = bills.filter((bill) => {
+            const dateValue = bill.billDate ?? bill.orderDate;
+            if (!dateValue) return false;
+            const dt = new Date(dateValue);
+            return !Number.isNaN(dt.getTime()) && dt >= startDate && dt <= now;
+        });
+
+        const totalRevenue = inPeriod.reduce((sum, b) => sum + Number(b.totalAmount ?? 0), 0);
+        const totalCollections = inPeriod.reduce((sum, b) => sum + Number(b.paidAmount ?? 0), 0);
+        const outstanding = inPeriod.reduce((sum, b) => sum + Number(b.outstandingAmount ?? 0), 0);
+        const transactions = inPeriod.reduce((sum, b) => sum + Number((b.payments ?? []).length), 0);
+        const collectionRate = totalRevenue > 0 ? (totalCollections / totalRevenue) * 100 : 0;
+
+        const prevStart = new Date(startDate);
+        prevStart.setDate(startDate.getDate() - periodDays);
+        const previousRevenue = bills
+            .filter((bill) => {
+                const dateValue = bill.billDate ?? bill.orderDate;
+                if (!dateValue) return false;
+                const dt = new Date(dateValue);
+                return !Number.isNaN(dt.getTime()) && dt >= prevStart && dt < startDate;
+            })
+            .reduce((sum, b) => sum + Number(b.totalAmount ?? 0), 0);
+        const growthRaw = previousRevenue > 0 ? ((totalRevenue - previousRevenue) / previousRevenue) * 100 : 0;
+        const growth = `${growthRaw >= 0 ? '+' : ''}${growthRaw.toFixed(1)}%`;
+
+        const buckets = period === '7' ? 7 : period === '30' ? 4 : period === '90' ? 3 : 6;
+        const labels = period === '7'
+            ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            : period === '30'
+                ? ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4']
+                : period === '90'
+                    ? ['M1', 'M2', 'M3']
+                    : ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
+        const chartData = Array.from({ length: buckets }, (_, idx) => ({
+            label: labels[idx] ?? `${idx + 1}`,
+            revenue: 0,
+            collections: 0,
+            outstanding: 0,
+        }));
+
+        for (const bill of inPeriod) {
+            const dateValue = bill.billDate ?? bill.orderDate;
+            if (!dateValue) continue;
+            const dt = new Date(dateValue);
+            if (Number.isNaN(dt.getTime())) continue;
+            const diffDays = Math.max(0, Math.floor((now.getTime() - dt.getTime()) / (1000 * 60 * 60 * 24)));
+            const bucketSize = Math.max(1, Math.ceil(periodDays / buckets));
+            const bucketIndex = Math.min(buckets - 1, Math.floor((periodDays - 1 - diffDays) / bucketSize));
+            chartData[bucketIndex].revenue += Number(bill.totalAmount ?? 0);
+            chartData[bucketIndex].collections += Number(bill.paidAmount ?? 0);
+            chartData[bucketIndex].outstanding += Number(bill.outstandingAmount ?? 0);
+        }
+
+        const paymentMethodMap = new Map<string, number>();
+        for (const bill of inPeriod) {
+            for (const payment of bill.payments ?? []) {
+                const keyRaw = payment.paymentMethod ?? payment.method ?? 'UNKNOWN';
+                const key = String(keyRaw).replaceAll('_', ' ').toLowerCase()
+                    .replace(/\b\w/g, (c) => c.toUpperCase());
+                paymentMethodMap.set(key, (paymentMethodMap.get(key) ?? 0) + Number(payment.amount ?? 0));
+            }
+        }
+        const paymentMethodsRaw = Array.from(paymentMethodMap.entries()).sort((a, b) => b[1] - a[1]);
+        const paymentMethodsTotal = paymentMethodsRaw.reduce((s, [, v]) => s + v, 0);
+        const paymentMethods = paymentMethodsRaw.slice(0, 5).map(([name, value], idx) => ({
+            name,
+            value: paymentMethodsTotal > 0 ? Number(((value / paymentMethodsTotal) * 100).toFixed(1)) : 0,
+            color: PERIOD_COLORS[idx % PERIOD_COLORS.length],
+        }));
+
+        const categoryMap = new Map<string, { revenue: number; orders: number }>();
+        const testMap = new Map<string, { revenue: number; orders: number }>();
+        for (const bill of inPeriod) {
+            for (const test of bill.tests ?? []) {
+                const category = test.category ?? 'Other';
+                const testName = test.testName ?? 'Unnamed Test';
+                const quantity = Number(test.quantity ?? 1);
+                const revenue = Number(test.totalPrice ?? (Number(test.unitPrice ?? 0) * quantity));
+
+                const cat = categoryMap.get(category) ?? { revenue: 0, orders: 0 };
+                cat.revenue += revenue;
+                cat.orders += quantity;
+                categoryMap.set(category, cat);
+
+                const t = testMap.get(testName) ?? { revenue: 0, orders: 0 };
+                t.revenue += revenue;
+                t.orders += quantity;
+                testMap.set(testName, t);
+            }
+        }
+
+        const categoryRevenue = Array.from(categoryMap.entries())
+            .map(([category, v]) => ({ category, revenue: v.revenue, orders: v.orders }))
+            .sort((a, b) => b.revenue - a.revenue);
+
+        const topTests = Array.from(testMap.entries())
+            .map(([name, v]) => ({ name, orders: v.orders, revenue: v.revenue, trend: 'N/A', up: true }))
+            .sort((a, b) => b.revenue - a.revenue)
+            .slice(0, 5);
+
+        return {
+            chartData,
+            paymentMethods,
+            categoryRevenue,
+            topTests,
+            stats: {
+                totalRevenue,
+                totalCollections,
+                outstanding,
+                growth,
+                collectionRate: Number(collectionRate.toFixed(1)),
+                transactions,
+            },
+        };
+    }, [bills, period]);
 
     // ── RBAC Guard ────────────────────────────────────────────────────────────
     if (!hasPermission('view_revenue')) {
@@ -208,6 +251,15 @@ export default function RevenueAnalysisPage() {
         );
     }
 
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-slate-300 animate-spin">progress_activity</span>
+                <p className="text-sm text-slate-400 font-medium">Loading revenue analysis...</p>
+            </div>
+        );
+    }
+
     return (
         <div>
             {/* Header */}
@@ -215,6 +267,7 @@ export default function RevenueAnalysisPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Revenue Analysis</h1>
                     <p className="text-sm text-slate-500 mt-1">Financial performance and revenue breakdown</p>
+                    {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {/* Period buttons */}
@@ -224,8 +277,8 @@ export default function RevenueAnalysisPage() {
                                 key={p}
                                 onClick={() => setPeriod(p)}
                                 className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${period === p
-                                        ? 'bg-primary text-white shadow-sm'
-                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                                    ? 'bg-primary text-white shadow-sm'
+                                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                                     }`}
                             >
                                 {periodLabels[p]}
@@ -260,23 +313,23 @@ export default function RevenueAnalysisPage() {
                         <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
                             <span className="material-icons text-blue-600">trending_up</span>
                         </div>
-                        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg">{data.stats.growth}</span>
+                        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg">{analytics.stats.growth}</span>
                     </div>
-                    <p className="text-xl font-bold text-slate-800">{formatCurrency(data.stats.totalRevenue)}</p>
+                    <p className="text-xl font-bold text-slate-800">{formatCurrency(analytics.stats.totalRevenue)}</p>
                     <p className="text-xs text-slate-500">Total Revenue</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-emerald-600">account_balance_wallet</span>
                     </div>
-                    <p className="text-xl font-bold text-slate-800">{formatCurrency(data.stats.totalCollections)}</p>
+                    <p className="text-xl font-bold text-slate-800">{formatCurrency(analytics.stats.totalCollections)}</p>
                     <p className="text-xs text-slate-500">Collections</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-amber-600">pending_actions</span>
                     </div>
-                    <p className="text-xl font-bold text-slate-800">{formatCurrency(data.stats.outstanding)}</p>
+                    <p className="text-xl font-bold text-slate-800">{formatCurrency(analytics.stats.outstanding)}</p>
                     <p className="text-xs text-slate-500">Outstanding</p>
                 </div>
                 {/* NEW: Transactions KPI card */}
@@ -285,9 +338,9 @@ export default function RevenueAnalysisPage() {
                         <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center">
                             <span className="material-icons text-violet-600">receipt</span>
                         </div>
-                        <span className="text-xs font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">{data.stats.collectionRate}% rate</span>
+                        <span className="text-xs font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">{analytics.stats.collectionRate}% rate</span>
                     </div>
-                    <p className="text-xl font-bold text-slate-800">{data.stats.transactions.toLocaleString()}</p>
+                    <p className="text-xl font-bold text-slate-800">{analytics.stats.transactions.toLocaleString()}</p>
                     <p className="text-xs text-slate-500">Transactions</p>
                 </div>
             </div>
@@ -298,7 +351,7 @@ export default function RevenueAnalysisPage() {
                 <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200/60 p-6">
                     <h3 className="text-lg font-bold text-slate-800 mb-4">Revenue Trend</h3>
                     <ResponsiveContainer width="100%" height={300}>
-                        <AreaChart data={data.chartData}>
+                        <AreaChart data={analytics.chartData}>
                             <defs>
                                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.15} />
@@ -325,8 +378,8 @@ export default function RevenueAnalysisPage() {
                     <h3 className="text-lg font-bold text-slate-800 mb-4">Payment Methods</h3>
                     <ResponsiveContainer width="100%" height={200}>
                         <PieChart>
-                            <Pie data={data.paymentMethods} cx="50%" cy="50%" innerRadius={50} outerRadius={80} dataKey="value" paddingAngle={4}>
-                                {data.paymentMethods.map((entry, i) => (
+                            <Pie data={analytics.paymentMethods} cx="50%" cy="50%" innerRadius={50} outerRadius={80} dataKey="value" paddingAngle={4}>
+                                {analytics.paymentMethods.map((entry, i) => (
                                     <Cell key={i} fill={entry.color} />
                                 ))}
                             </Pie>
@@ -334,7 +387,7 @@ export default function RevenueAnalysisPage() {
                         </PieChart>
                     </ResponsiveContainer>
                     <div className="mt-2 space-y-1.5">
-                        {data.paymentMethods.map((m) => (
+                        {analytics.paymentMethods.map((m) => (
                             <div key={m.name} className="flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-2">
                                     <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.color }} />
@@ -352,7 +405,7 @@ export default function RevenueAnalysisPage() {
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-6">
                     <h3 className="text-lg font-bold text-slate-800 mb-4">Revenue by Category</h3>
                     <ResponsiveContainer width="100%" height={250}>
-                        <BarChart data={data.categoryRevenue}>
+                        <BarChart data={analytics.categoryRevenue}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                             <XAxis dataKey="category" fontSize={12} tickLine={false} axisLine={false} />
                             <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}K`} />
@@ -375,7 +428,7 @@ export default function RevenueAnalysisPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {data.topTests.map((test) => (
+                            {analytics.topTests.map((test) => (
                                 <tr key={test.name} className="border-t border-slate-50">
                                     <td className="py-2.5 font-medium text-slate-700">{test.name}</td>
                                     <td className="py-2.5 text-right text-slate-500">{test.orders}</td>

@@ -1,87 +1,142 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import type { OrderPatient, LabTest } from '@/types/orders-billing';
 import { formatCurrency, calculateServiceCharge, calculateTotal } from '@/constants/orders-billing';
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockPatients: OrderPatient[] = [
-    { id: '1', patientId: 'DH-88291', fullName: 'Anura Kumara J.', age: 42, gender: 'Male', phone: '+94 77 123 4567' },
-    { id: '2', patientId: 'DH-88302', fullName: 'Nilmini Perera', age: 35, gender: 'Female', phone: '+94 77 987 6543' },
-    { id: '3', patientId: 'DH-77102', fullName: 'Kamala Perera', age: 58, gender: 'Female', phone: '+94 71 234 5678' },
-    { id: '4', patientId: 'DH-65234', fullName: 'Rohan Fernando', age: 45, gender: 'Male', phone: '+94 76 345 6789' },
-    { id: '5', patientId: 'DH-54112', fullName: 'Nimal Silva', age: 30, gender: 'Male', phone: '+94 70 456 7890' },
-];
-
-const mockTests: LabTest[] = [
-    { id: '1', testCode: 'LBT-001', testName: 'Complete Blood Count (CBC)', category: 'Hematology', price: 1200 },
-    { id: '2', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-    { id: '3', testCode: 'LBT-011', testName: 'Fasting Blood Sugar (FBS)', category: 'Biochemistry', price: 850 },
-    { id: '4', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-    { id: '5', testCode: 'LBT-023', testName: 'Liver Function Test (LFT)', category: 'Biochemistry', price: 2200 },
-    { id: '6', testCode: 'LBT-034', testName: 'Kidney Function Test (KFT)', category: 'Biochemistry', price: 1900 },
-    { id: '7', testCode: 'LBT-056', testName: 'Full Blood Count (FBC)', category: 'Hematology', price: 1200 },
-    { id: '8', testCode: 'LBT-067', testName: 'Urine Full Report (UFR)', category: 'Urinalysis', price: 600 },
-];
+import { getPatients, getLabTests, createOrder } from '@/lib/api';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
 export default function CreateTestOrderPage() {
     const router = useRouter();
-    const [selectedPatient, setSelectedPatient] = useState<OrderPatient | null>(mockPatients[0]);
-    const [selectedTests, setSelectedTests] = useState<LabTest[]>([mockTests[0], mockTests[1], mockTests[2]]);
+
+    // ── Patient State ──────────────────────────────────────────────────────────
+    const [selectedPatient, setSelectedPatient] = useState<OrderPatient | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [testSearchQuery, setTestSearchQuery] = useState('');
+    const [patientResults, setPatientResults] = useState<OrderPatient[]>([]);
     const [isSearching, setIsSearching] = useState(false);
+    const [patientSearchLoading, setPatientSearchLoading] = useState(false);
 
-    const subtotal = selectedTests.reduce((sum, test) => sum + test.price, 0);
-    const serviceCharge = calculateServiceCharge(subtotal);
-    const totalAmount = calculateTotal(subtotal, 0);
+    // ── Test State ─────────────────────────────────────────────────────────────
+    const [allTests, setAllTests] = useState<LabTest[]>([]);
+    const [selectedTests, setSelectedTests] = useState<LabTest[]>([]);
+    const [testSearchQuery, setTestSearchQuery] = useState('');
+    const [testsLoading, setTestsLoading] = useState(true);
+    const [testsError, setTestsError] = useState<string | null>(null);
 
-    // Patient search
-    const filteredPatients = mockPatients.filter(p =>
-        searchQuery.trim() === '' ? false : (
-            p.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.patientId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.phone.includes(searchQuery)
-        )
-    );
+    // ── Order State ────────────────────────────────────────────────────────────
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
+    // ── Priority & Extras ──────────────────────────────────────────────────────
+    const [priority, setPriority] = useState<'NORMAL' | 'URGENT' | 'STAT'>('NORMAL');
+    const [referringDoctor, setReferringDoctor] = useState('');
+    const [referringDepartment, setReferringDepartment] = useState('');
+    const [remarks, setRemarks] = useState('');
+
+    // ── Fetch Lab Tests on Mount ───────────────────────────────────────────────
+    useEffect(() => {
+        const fetchTests = async () => {
+            try {
+                setTestsLoading(true);
+                setTestsError(null);
+                const data = await getLabTests();
+                setAllTests(Array.isArray(data) ? data : []);
+            } catch (err: any) {
+                setTestsError(err?.message || 'Failed to load lab tests.');
+            } finally {
+                setTestsLoading(false);
+            }
+        };
+        fetchTests();
+    }, []);
+
+    // ── Patient Search (debounced) ─────────────────────────────────────────────
+    useEffect(() => {
+        if (searchQuery.trim().length < 2) {
+            setPatientResults([]);
+            return;
+        }
+        const timer = setTimeout(async () => {
+            try {
+                setPatientSearchLoading(true);
+                const res = await getPatients({ keyword: searchQuery.trim() });
+                const list = res?.content ?? res?.data?.content ?? res ?? [];
+                // Map backend Patient fields to OrderPatient shape
+                const mapped: OrderPatient[] = (Array.isArray(list) ? list : []).map((p: any) => ({
+                    id: p.patientCode ?? p.id,
+                    patientId: p.patientCode ?? p.patientId,
+                    fullName: p.fullName ?? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim(),
+                    age: p.age ?? '',
+                    gender: p.gender ?? '',
+                    phone: p.phone ?? p.phoneNumber ?? '',
+                }));
+                setPatientResults(mapped);
+            } catch {
+                setPatientResults([]);
+            } finally {
+                setPatientSearchLoading(false);
+            }
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    // ── Handlers ───────────────────────────────────────────────────────────────
     const handleSelectPatient = (patient: OrderPatient) => {
         setSelectedPatient(patient);
         setIsSearching(false);
         setSearchQuery('');
+        setPatientResults([]);
     };
 
     const handleChangePatient = () => {
         setSelectedPatient(null);
         setIsSearching(true);
         setSearchQuery('');
+        setPatientResults([]);
     };
 
-    // Test toggle
     const handleTestToggle = (test: LabTest) => {
         const isSelected = selectedTests.some(t => t.id === test.id);
-        if (isSelected) {
-            setSelectedTests(selectedTests.filter(t => t.id !== test.id));
-        } else {
-            setSelectedTests([...selectedTests, test]);
-        }
+        setSelectedTests(isSelected
+            ? selectedTests.filter(t => t.id !== test.id)
+            : [...selectedTests, test]
+        );
     };
 
-    const filteredTests = mockTests.filter(test =>
+    const filteredTests = allTests.filter(test =>
         test.testName.toLowerCase().includes(testSearchQuery.toLowerCase()) ||
         test.testCode.toLowerCase().includes(testSearchQuery.toLowerCase())
     );
 
-    // Create order
-    const handleCreateOrder = () => {
+    // ── Create Order ───────────────────────────────────────────────────────────
+    const handleCreateOrder = async () => {
         if (!selectedPatient) { alert('Please select a patient'); return; }
         if (selectedTests.length === 0) { alert('Please select at least one test'); return; }
-        alert('Order created successfully!');
+
+        try {
+            setIsSubmitting(true);
+            setSubmitError(null);
+            await createOrder({
+                patientId: selectedPatient.id!,
+                testIds: selectedTests.map(t => t.id),
+                priority,
+                referringDoctor: referringDoctor || undefined,
+                referringDepartment: referringDepartment || undefined,
+                remarks: remarks || undefined,
+            });
+            router.push('/orders-billing/orders');
+        } catch (err: any) {
+            setSubmitError(err?.message || 'Failed to create order. Please try again.');
+            setIsSubmitting(false);
+        }
     };
+
+    // ── Totals ─────────────────────────────────────────────────────────────────
+    const subtotal = selectedTests.reduce((sum, test) => sum + test.price, 0);
+    const serviceCharge = calculateServiceCharge(subtotal);
+    const totalAmount = calculateTotal(subtotal, 0);
 
     return (
         <div>
@@ -115,10 +170,18 @@ export default function CreateTestOrderPage() {
                                     autoFocus
                                 />
 
+                                {/* Loading indicator */}
+                                {patientSearchLoading && (
+                                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg px-4 py-3 text-sm text-slate-400 flex items-center gap-2">
+                                        <span className="material-icons text-base animate-spin">progress_activity</span>
+                                        Searching...
+                                    </div>
+                                )}
+
                                 {/* Search results */}
-                                {filteredPatients.length > 0 && (
+                                {!patientSearchLoading && patientResults.length > 0 && (
                                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
-                                        {filteredPatients.map((patient) => (
+                                        {patientResults.map((patient) => (
                                             <div
                                                 key={patient.id}
                                                 className="flex items-center gap-3 px-4 py-3 hover:bg-primary/5 cursor-pointer border-b border-slate-50 last:border-0 transition-colors"
@@ -137,7 +200,7 @@ export default function CreateTestOrderPage() {
                                 )}
 
                                 {/* No results */}
-                                {searchQuery.trim() !== '' && filteredPatients.length === 0 && (
+                                {!patientSearchLoading && searchQuery.trim().length >= 2 && patientResults.length === 0 && (
                                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg px-4 py-3 text-sm text-slate-400">
                                         No patients found for &quot;{searchQuery}&quot;
                                     </div>
@@ -205,44 +268,71 @@ export default function CreateTestOrderPage() {
                             </div>
                         </div>
 
-                        <div className="overflow-hidden rounded-xl border border-slate-200">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50/80">
-                                        <th className="py-3 px-4 border-b border-slate-100 w-10"></th>
-                                        <th className="py-3 px-4 border-b border-slate-100">Test Code</th>
-                                        <th className="py-3 px-4 border-b border-slate-100">Test Name</th>
-                                        <th className="py-3 px-4 border-b border-slate-100">Category</th>
-                                        <th className="py-3 px-4 border-b border-slate-100 text-right">Price (LKR)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredTests.map((test) => {
-                                        const isChecked = selectedTests.some(t => t.id === test.id);
-                                        return (
-                                            <tr
-                                                key={test.id}
-                                                className={`border-b border-slate-50 last:border-0 cursor-pointer transition-colors ${isChecked ? 'bg-primary/5' : 'hover:bg-slate-50/50'}`}
-                                                onClick={() => handleTestToggle(test)}
-                                            >
-                                                <td className="py-3 px-4">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isChecked}
-                                                        onChange={() => handleTestToggle(test)}
-                                                        className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/30"
-                                                    />
+                        {/* Tests loading */}
+                        {testsLoading && (
+                            <div className="flex items-center justify-center py-12 gap-3 text-slate-400">
+                                <span className="material-icons animate-spin">progress_activity</span>
+                                <span className="text-sm">Loading lab tests...</span>
+                            </div>
+                        )}
+
+                        {/* Tests error */}
+                        {testsError && !testsLoading && (
+                            <div className="flex items-center justify-center py-12 gap-3 text-red-400">
+                                <span className="material-icons">error_outline</span>
+                                <span className="text-sm">{testsError}</span>
+                            </div>
+                        )}
+
+                        {/* Tests table */}
+                        {!testsLoading && !testsError && (
+                            <div className="overflow-hidden rounded-xl border border-slate-200">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50/80">
+                                            <th className="py-3 px-4 border-b border-slate-100 w-10"></th>
+                                            <th className="py-3 px-4 border-b border-slate-100">Test Code</th>
+                                            <th className="py-3 px-4 border-b border-slate-100">Test Name</th>
+                                            <th className="py-3 px-4 border-b border-slate-100">Category</th>
+                                            <th className="py-3 px-4 border-b border-slate-100 text-right">Price (LKR)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredTests.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={5} className="text-center py-8 text-slate-400 text-sm">
+                                                    No tests match your filter.
                                                 </td>
-                                                <td className="py-3 px-4 font-semibold text-slate-700">{test.testCode}</td>
-                                                <td className="py-3 px-4 text-slate-700">{test.testName}</td>
-                                                <td className="py-3 px-4 text-slate-500">{test.category}</td>
-                                                <td className="py-3 px-4 text-right font-semibold text-slate-700">{test.price.toLocaleString()}</td>
                                             </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                                        ) : (
+                                            filteredTests.map((test) => {
+                                                const isChecked = selectedTests.some(t => t.id === test.id);
+                                                return (
+                                                    <tr
+                                                        key={test.id}
+                                                        className={`border-b border-slate-50 last:border-0 cursor-pointer transition-colors ${isChecked ? 'bg-primary/5' : 'hover:bg-slate-50/50'}`}
+                                                        onClick={() => handleTestToggle(test)}
+                                                    >
+                                                        <td className="py-3 px-4">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isChecked}
+                                                                onChange={() => handleTestToggle(test)}
+                                                                className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/30"
+                                                            />
+                                                        </td>
+                                                        <td className="py-3 px-4 font-semibold text-slate-700">{test.testCode}</td>
+                                                        <td className="py-3 px-4 text-slate-700">{test.testName}</td>
+                                                        <td className="py-3 px-4 text-slate-500">{test.category}</td>
+                                                        <td className="py-3 px-4 text-right font-semibold text-slate-700">{test.price.toLocaleString()}</td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -285,13 +375,21 @@ export default function CreateTestOrderPage() {
                             </div>
                         </div>
 
+                        {/* Submit error */}
+                        {submitError && (
+                            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-medium">
+                                {submitError}
+                            </div>
+                        )}
+
                         <div className="mt-6 space-y-3">
                             <button
                                 onClick={handleCreateOrder}
-                                disabled={selectedTests.length === 0 || !selectedPatient}
-                                className="w-full py-3 bg-primary text-white rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled={selectedTests.length === 0 || !selectedPatient || isSubmitting}
+                                className="w-full py-3 bg-primary text-white rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
-                                Create Order
+                                {isSubmitting && <span className="material-icons text-base animate-spin">progress_activity</span>}
+                                {isSubmitting ? 'Creating Order...' : 'Create Order'}
                             </button>
                             <button
                                 onClick={() => router.push('/orders-billing')}
