@@ -1,91 +1,86 @@
 'use client';
 
-import React, { useMemo, useState, use } from 'react';
+import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TestOrder } from '@/types/orders-billing';
 import { formatCurrency, ORDER_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockOrders: TestOrder[] = [
-    {
-        id: '1', orderId: 'ORD-55210', patientId: 'DH-88291',
-        patientName: 'Anura Kumara J.', patientAge: 42, patientGender: 'Male',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '1', testCode: 'LBT-001', testName: 'Complete Blood Count (CBC)', category: 'Hematology', price: 1200 },
-            { testId: '2', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-            { testId: '3', testCode: 'LBT-011', testName: 'Fasting Blood Sugar (FBS)', category: 'Biochemistry', price: 850 },
-        ],
-        status: 'IN_PROGRESS', subtotal: 4500, serviceCharge: 225, discount: 0, totalAmount: 4725,
-    },
-    {
-        id: '2', orderId: 'ORD-55211', patientId: 'DH-88302',
-        patientName: 'Nilmini Perera', patientAge: 35, patientGender: 'Female',
-        orderDate: '2023-10-24',
-        tests: [
-            { testId: '4', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-            { testId: '5', testCode: 'LBT-012', testName: 'Vitamin D', category: 'Biochemistry', price: 3500 },
-        ],
-        status: 'PENDING', subtotal: 5300, serviceCharge: 265, discount: 0, totalAmount: 5565,
-    },
-    {
-        id: '3', orderId: 'ORD-55212', patientId: 'DH-77102',
-        patientName: 'Kamala Perera', patientAge: 58, patientGender: 'Female',
-        orderDate: '2023-10-23',
-        tests: [
-            { testId: '6', testCode: 'LBT-001', testName: 'Complete Blood Count (CBC)', category: 'Hematology', price: 1200 },
-            { testId: '7', testCode: 'LBT-008', testName: 'Urine Full Report', category: 'Urinalysis', price: 950 },
-        ],
-        status: 'COMPLETED', subtotal: 2150, serviceCharge: 107.5, discount: 0, totalAmount: 2257.5,
-    },
-    {
-        id: '4', orderId: 'ORD-55213', patientId: 'DH-65234',
-        patientName: 'Rohan Fernando', patientAge: 45, patientGender: 'Male',
-        orderDate: '2023-10-23',
-        tests: [{ testId: '8', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 }],
-        status: 'COMPLETED', subtotal: 2450, serviceCharge: 122.5, discount: 0, totalAmount: 2572.5,
-    },
-    {
-        id: '5', orderId: 'ORD-55214', patientId: 'DH-54112',
-        patientName: 'Nimal Silva', patientAge: 30, patientGender: 'Male',
-        orderDate: '2023-10-22',
-        tests: [
-            { testId: '9', testCode: 'LBT-011', testName: 'Fasting Blood Sugar (FBS)', category: 'Biochemistry', price: 850 },
-            { testId: '10', testCode: 'LBT-005', testName: 'HbA1c', category: 'Biochemistry', price: 1800 },
-        ],
-        status: 'PENDING', subtotal: 2650, serviceCharge: 132.5, discount: 0, totalAmount: 2782.5,
-    },
-    {
-        id: '6', orderId: 'ORD-55215', patientId: 'DH-43201',
-        patientName: 'Sunethra Jayawardena', patientAge: 62, patientGender: 'Female',
-        orderDate: '2023-10-22',
-        tests: [
-            { testId: '11', testCode: 'LBT-001', testName: 'Complete Blood Count (CBC)', category: 'Hematology', price: 1200 },
-            { testId: '12', testCode: 'LBT-042', testName: 'Lipid Profile', category: 'Biochemistry', price: 2450 },
-            { testId: '13', testCode: 'LBT-012', testName: 'Vitamin D', category: 'Biochemistry', price: 3500 },
-        ],
-        status: 'IN_PROGRESS', subtotal: 7150, serviceCharge: 357.5, discount: 0, totalAmount: 7507.5,
-    },
-];
+import { getOrderById, cancelOrder } from '@/lib/api';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
 export default function OrderDetailsPage({ params }: { params: Promise<{ id: string }> }) {
     const router = useRouter();
     const resolvedParams = use(params);
+
+    const [order, setOrder] = useState<TestOrder | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
     const [isCancelling, setIsCancelling] = useState(false);
     const [isCancelled, setIsCancelled] = useState(false);
+    const [cancelLoading, setCancelLoading] = useState(false);
+    const [cancelError, setCancelError] = useState<string | null>(null);
 
-    const order = useMemo(() => {
-        return mockOrders.find(o => o.id === resolvedParams.id);
+    // ── Fetch Order ────────────────────────────────────────────────────────────
+    useEffect(() => {
+        const fetchOrder = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+                const data = await getOrderById(resolvedParams.id);
+                setOrder(data);
+            } catch (err: any) {
+                setError(err?.message || 'Failed to load order details.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchOrder();
     }, [resolvedParams.id]);
 
-    const handleCancelOrder = () => {
-        setIsCancelled(true);
-        setIsCancelling(false);
+    // ── Cancel Order ───────────────────────────────────────────────────────────
+    const handleCancelOrder = async () => {
+        try {
+            setCancelLoading(true);
+            setCancelError(null);
+            await cancelOrder(resolvedParams.id);
+            setIsCancelled(true);
+            setIsCancelling(false);
+        } catch (err: any) {
+            setCancelError(err?.message || 'Failed to cancel order. Please try again.');
+        } finally {
+            setCancelLoading(false);
+        }
     };
 
+    // ── Loading State ──────────────────────────────────────────────────────────
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-slate-300 animate-spin">progress_activity</span>
+                <p className="text-sm text-slate-400 font-medium">Loading order details...</p>
+            </div>
+        );
+    }
+
+    // ── Error State ────────────────────────────────────────────────────────────
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-red-300">error_outline</span>
+                <h2 className="text-xl font-bold text-slate-700">Failed to Load Order</h2>
+                <p className="text-sm text-red-400">{error}</p>
+                <button
+                    onClick={() => router.push('/orders-billing/orders')}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-primary border border-primary/30 rounded-xl hover:bg-primary/5 transition-colors"
+                >
+                    Return to Orders List
+                </button>
+            </div>
+        );
+    }
+
+    // ── Not Found State ────────────────────────────────────────────────────────
     if (!order) {
         return (
             <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -123,15 +118,18 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                             <div className="flex gap-2 items-center bg-white border border-red-100 p-1 rounded-xl shadow-sm">
                                 <span className="text-xs font-bold text-red-500 px-2 uppercase tracking-tight">Confirm cancel?</span>
                                 <button
-                                    onClick={() => setIsCancelling(false)}
-                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+                                    onClick={() => { setIsCancelling(false); setCancelError(null); }}
+                                    disabled={cancelLoading}
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors disabled:opacity-50"
                                 >
                                     No
                                 </button>
                                 <button
                                     onClick={handleCancelOrder}
-                                    className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
+                                    disabled={cancelLoading}
+                                    className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center gap-1"
                                 >
+                                    {cancelLoading && <span className="material-icons text-sm animate-spin">progress_activity</span>}
                                     Yes, Cancel
                                 </button>
                             </div>
@@ -147,6 +145,14 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                     </div>
                 )}
             </div>
+
+            {/* Cancel error */}
+            {cancelError && (
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium flex items-center gap-2">
+                    <span className="material-icons text-base">error_outline</span>
+                    {cancelError}
+                </div>
+            )}
 
             {/* Main Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
@@ -242,12 +248,12 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {order.tests.map((test) => (
+                                    {(order.tests ?? []).map((test) => (
                                         <tr key={test.testId} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
                                             <td className="px-5 py-3 font-semibold text-primary">{test.testCode}</td>
                                             <td className="px-4 py-3 font-medium text-slate-700">{test.testName}</td>
                                             <td className="px-4 py-3 text-slate-500">{test.category}</td>
-                                            <td className="px-4 py-3 text-right font-semibold text-slate-700">{test.price.toLocaleString()}</td>
+                                            <td className="px-4 py-3 text-right font-semibold text-slate-700">{(test.price ?? 0).toLocaleString()}</td>
                                         </tr>
                                     ))}
                                 </tbody>

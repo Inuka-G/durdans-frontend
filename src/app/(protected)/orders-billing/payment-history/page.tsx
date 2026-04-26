@@ -1,46 +1,66 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { PaymentRecord, PaymentMethod, PaymentRecordStatus } from '@/types/orders-billing';
 import { formatCurrency, PAYMENT_RECORD_STATUS_COLORS, METHOD_LABELS } from '@/constants/orders-billing';
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockPayments: PaymentRecord[] = [
-    { id: '1', transactionId: 'TXN-2023-001245', billId: 'INV-2023-004521', orderId: 'ORD-55429', patientName: 'Anura Kumara Jayantha', patientId: 'DH-88291', amount: 4725, method: 'CASH', status: 'SUCCESS', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 10:30 AM', receiptNo: 'RCP-001245' },
-    { id: '2', transactionId: 'TXN-2023-001246', billId: 'INV-2023-004522', orderId: 'ORD-55430', patientName: 'Nilmini Perera', patientId: 'DH-88302', amount: 12400, method: 'CREDIT_CARD', status: 'SUCCESS', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 11:15 AM', receiptNo: 'RCP-001246' },
-    { id: '3', transactionId: 'TXN-2023-001247', billId: 'INV-2023-004523', orderId: 'ORD-55431', patientName: 'Rohan Fernando', patientId: 'DH-65234', amount: 3200, method: 'INSURANCE', status: 'PENDING', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 01:45 PM', receiptNo: 'RCP-001247' },
-    { id: '4', transactionId: 'TXN-2023-001248', billId: 'INV-2023-004524', orderId: 'ORD-55432', patientName: 'Nimal Silva', patientId: 'DH-54112', amount: 1850, method: 'DEBIT_CARD', status: 'SUCCESS', receivedBy: 'Admin User', dateTime: 'Oct 24, 2023 • 02:30 PM', receiptNo: 'RCP-001248' },
-    { id: '5', transactionId: 'TXN-2023-001249', billId: 'INV-2023-004525', orderId: 'ORD-55433', patientName: 'Kamala Perera', patientId: 'DH-77102', amount: 8900, method: 'BANK_TRANSFER', status: 'SUCCESS', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 03:15 PM', receiptNo: 'RCP-001249' },
-    { id: '6', transactionId: 'TXN-2023-001250', billId: 'INV-2023-004526', orderId: 'ORD-55434', patientName: 'Sunethra J.', patientId: 'DH-32109', amount: 6500, method: 'CREDIT_CARD', status: 'FAILED', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 04:00 PM', receiptNo: 'RCP-001250' },
-    { id: '7', transactionId: 'TXN-2023-001251', billId: 'INV-2023-004527', orderId: 'ORD-55435', patientName: 'Lasith Malinga', patientId: 'DH-21008', amount: 2750, method: 'CASH', status: 'SUCCESS', receivedBy: 'Dr. Adrian S.', dateTime: 'Oct 24, 2023 • 04:45 PM', receiptNo: 'RCP-001251' },
-];
+import { getPaymentHistory } from '@/lib/api';
 
 type MethodFilter = 'ALL' | PaymentMethod;
 type StatusFilterType = 'ALL' | PaymentRecordStatus;
 const PAGE_SIZE = 5;
 
 export default function PaymentHistoryPage() {
+    // ── Data State ─────────────────────────────────────────────────────────────
+    const [payments, setPayments] = useState<PaymentRecord[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    // ── Filter State ───────────────────────────────────────────────────────────
     const [searchQuery, setSearchQuery] = useState('');
     const [methodFilter, setMethodFilter] = useState<MethodFilter>('ALL');
     const [statusFilter, setStatusFilter] = useState<StatusFilterType>('ALL');
     const [currentPage, setCurrentPage] = useState(1);
 
-    // Stats
-    const totalTransactions = mockPayments.length;
-    const totalAmount = mockPayments.filter(p => p.status === 'SUCCESS').reduce((s, p) => s + p.amount, 0);
-    const successRate = Math.round((mockPayments.filter(p => p.status === 'SUCCESS').length / totalTransactions) * 100);
+    // ── Fetch Payment History ──────────────────────────────────────────────────
+    useEffect(() => {
+        const fetchPayments = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+                const data = await getPaymentHistory(0, 100);
+                setPayments(Array.isArray(data) ? data : []);
+            } catch (err: any) {
+                setError(err?.message || 'Failed to load payment history.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchPayments();
+    }, []);
 
-    // Filter
+    // ── Stats ──────────────────────────────────────────────────────────────────
+    const totalTransactions = payments.length;
+    const totalAmount = payments
+        .filter(p => p.status === 'SUCCESS')
+        .reduce((s, p) => s + p.amount, 0);
+    const successRate = totalTransactions === 0
+        ? 0
+        : Math.round((payments.filter(p => p.status === 'SUCCESS').length / totalTransactions) * 100);
+
+    // ── Client-side Filtering ──────────────────────────────────────────────────
     const filtered = useMemo(() => {
-        return mockPayments.filter((p) => {
+        return payments.filter((p) => {
             const q = searchQuery.toLowerCase();
-            const matchesSearch = !q || p.transactionId.toLowerCase().includes(q) || p.patientName.toLowerCase().includes(q) || p.billId.toLowerCase().includes(q);
+            const matchesSearch =
+                !q ||
+                p.transactionId?.toLowerCase().includes(q) ||
+                p.patientName?.toLowerCase().includes(q) ||
+                p.billId?.toLowerCase().includes(q);
             const matchesMethod = methodFilter === 'ALL' || p.method === methodFilter;
             const matchesStatus = statusFilter === 'ALL' || p.status === statusFilter;
             return matchesSearch && matchesMethod && matchesStatus;
         });
-    }, [searchQuery, methodFilter, statusFilter]);
+    }, [payments, searchQuery, methodFilter, statusFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -48,6 +68,34 @@ export default function PaymentHistoryPage() {
     const handleSearch = (v: string) => { setSearchQuery(v); setCurrentPage(1); };
     const handleMethod = (v: MethodFilter) => { setMethodFilter(v); setCurrentPage(1); };
     const handleStatus = (v: StatusFilterType) => { setStatusFilter(v); setCurrentPage(1); };
+
+    // ── Loading State ──────────────────────────────────────────────────────────
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-slate-300 animate-spin">progress_activity</span>
+                <p className="text-sm text-slate-400 font-medium">Loading payment history...</p>
+            </div>
+        );
+    }
+
+    // ── Error State ────────────────────────────────────────────────────────────
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-red-300">error_outline</span>
+                <h2 className="text-xl font-bold text-slate-700">Failed to Load Payment History</h2>
+                <p className="text-sm text-red-400">{error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-primary border border-primary/30 rounded-xl hover:bg-primary/5 transition-colors"
+                >
+                    <span className="material-icons text-base">refresh</span>
+                    Try Again
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div>
@@ -143,12 +191,17 @@ export default function PaymentHistoryPage() {
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Method</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Date & Time</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody>
                             {paginated.length === 0 ? (
-                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">No payments found.</td></tr>
+                                <tr>
+                                    <td colSpan={7} className="text-center py-12 text-slate-400">
+                                        {payments.length === 0
+                                            ? 'No payment records available.'
+                                            : 'No payments found matching your search.'}
+                                    </td>
+                                </tr>
                             ) : (
                                 paginated.map((p) => (
                                     <tr key={p.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
@@ -173,11 +226,6 @@ export default function PaymentHistoryPage() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-slate-500 text-xs">{p.dateTime}</td>
-                                        <td className="px-4 py-3 text-right">
-                                            <button onClick={() => alert(`Receipt: ${p.receiptNo}`)} className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors" title="View Receipt">
-                                                <span className="material-icons text-lg text-primary">receipt</span>
-                                            </button>
-                                        </td>
                                     </tr>
                                 ))
                             )}

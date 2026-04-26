@@ -247,53 +247,24 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
 
 // --- MLT & Reception ---
 
-export type RejectionReason = 'HEMOLYZED' | 'INSUFFICIENT_VOLUME' | 'WRONG_CONTAINER' | 'CLOTTED' | 'CONTAMINATED' | 'UNLABELED' | 'OTHER';
+export type RejectionReason =
+    | 'HEMOLYZED'
+    | 'INSUFFICIENT_VOLUME'
+    | 'WRONG_CONTAINER'
+    | 'CLOTTED'
+    | 'CONTAMINATED'
+    | 'UNLABELED'
+    | 'OTHER';
 
 export interface MltWorklistItem {
     sampleId: string;
     barcode: string;
     orderId: string;
-    orderItemId: string;
     patientId: string;
     testName: string;
-    priority: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
     status: string;
-    collectedAt: string | number;
-}
-
-export interface ResultParameter {
-    parameterId: string;
-    parameterName: string;
-    result: string;
-    unit: string;
-    refLow: number;
-    refHigh: number;
-    flag: string;
-}
-
-export interface SampleResults {
-    sampleId: string;
-    barcode: string;
-    orderId: string;
-    orderItemId: string;
-    patientName: string;
-    testName: string;
-    status: string;
-    results: ResultParameter[];
-    mltNotes: string;
-}
-
-export interface ResultItemRequest {
-    parameterId: string;
-    result: string;
-    unit?: string;
-    flag?: string;
-}
-
-export interface SubmitResultsRequest {
-    sampleId: string;
-    results: ResultItemRequest[];
-    mltNotes?: string;
+    collectedAt?: string | null;
 }
 
 export interface SampleRejectRequest {
@@ -301,37 +272,50 @@ export interface SampleRejectRequest {
     rejectionNotes?: string;
 }
 
-export interface VerificationPendingItem {
+export interface ResultParameter {
+    parameterId: string;
+    parameterName: string;
+    result: string | null;
+    unit: string | null;
+    refLow: number | null;
+    refHigh: number | null;
+    flag: string | null;
+}
+
+export interface SampleResults {
     sampleId: string;
     barcode: string;
     orderId: string;
     patientId: string;
     patientName: string;
     testName: string;
-    priority: string;
+    status: string;
+    mltNotes: string | null;
+    results: ResultParameter[];
+}
+
+export interface SubmitResultsRequest {
+    sampleId: string;
+    results: Array<{
+        parameterId: string;
+        result: string;
+        flag?: string;
+    }>;
+    mltNotes?: string;
+}
+
+export interface VerificationPendingItem {
+    sampleId: string;
+    barcode: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
     status: string;
     flag: string | null;
     mltName: string | null;
     submittedAt: string | number | null;
 }
-
-export const getMltWorklist = async () => {
-    const response = await axiosInstance.get('/api/v1/mlt/worklist');
-    return response.data as MltWorklistItem[];
-};
-
-export const getSampleResults = async (id: string) => {
-    const response = await axiosInstance.get(`/api/v1/mlt/samples/${id}/results`);
-    return response.data as SampleResults;
-};
-
-export const submitResults = async (id: string, payload: SubmitResultsRequest) => {
-    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results`, payload);
-};
-
-export const saveDraftResults = async (id: string, payload: SubmitResultsRequest) => {
-    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/draft`, payload);
-};
 
 export const getReceptionSamples = async () => {
     const response = await axiosInstance.get('/api/v1/reception/samples');
@@ -346,7 +330,264 @@ export const rejectSample = async (id: string, payload: SampleRejectRequest) => 
     await axiosInstance.post(`/api/v1/reception/samples/${id}/reject`, payload);
 };
 
+export const getMltWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/worklist');
+    return response.data as MltWorklistItem[];
+};
+
+export const getSampleResults = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/mlt/samples/${id}/results`);
+    return response.data as SampleResults;
+};
+
+export const saveDraftResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/draft`, payload);
+};
+
+export const submitResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/submit`, payload);
+};
+
 export const getVerificationPendingSamples = async () => {
     const response = await axiosInstance.get('/api/v1/verification/pending');
     return response.data as VerificationPendingItem[];
+};
+
+// ============ LAB TESTS ============
+export const getLabTests = async () => {
+    const response = await axiosInstance.get('/api/v1/tests');
+    return response.data.data;
+};
+
+// ============ ORDERS ============
+export const createOrder = async (data: {
+    patientId: string;
+    testIds: string[];
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    referringDoctor?: string;
+    referringDepartment?: string;
+    remarks?: string;
+}) => {
+    const response = await axiosInstance.post('/api/v1/orders', data);
+    return response.data.data;
+};
+
+export const getOrders = async (page = 0, size = 10) => {
+    const response = await axiosInstance.get(`/api/v1/orders?page=${page}&size=${size}`);
+    return response.data.data;
+};
+
+export const getOrderById = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/orders/${id}`);
+    return response.data.data;
+};
+
+export const cancelOrder = async (id: string) => {
+    const response = await axiosInstance.patch(`/api/v1/orders/${id}/cancel`);
+    return response.data.data;
+};
+
+// ============ BILLING ============
+export const getBillByOrderId = async (orderId: string) => {
+    const response = await axiosInstance.get(`/api/v1/billing/orders/${orderId}/bill`);
+    return response.data.data;
+};
+
+export const getBillById = async (billId: string) => {
+    const response = await axiosInstance.get(`/api/v1/billing/bills/${billId}`);
+    return response.data.data;
+};
+
+export const applyDiscount = async (billId: string, data: {
+    discountAmount: number;
+    reason: string;
+}) => {
+    const response = await axiosInstance.patch(`/api/v1/billing/bills/${billId}/discount`, data);
+    return response.data.data;
+};
+
+export const processPayment = async (billId: string, data: {
+    billId: string;
+    amount: number;
+    paymentMethod: 'CASH' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'BANK_TRANSFER' | 'INSURANCE';
+    bankReferenceNo?: string;
+    bankName?: string;
+    insuranceClaimNo?: string;
+}) => {
+    const response = await axiosInstance.post(`/api/v1/billing/bills/${billId}/payments`, data);
+    return response.data.data;
+};
+
+export const printBill = async (billId: string) => {
+    const response = await axiosInstance.post(`/api/v1/billing/bills/${billId}/print`);
+    return response.data.data;
+};
+
+export const getOrdersBillingStats = async (period?: string) => {
+    const response = await axiosInstance.get('/api/v1/orders-billing/statistics');
+    return response.data.data;
+};
+
+// ============ PHLEBOTOMY ============
+export const getPhlebotomyStats = async () => {
+    const response = await axiosInstance.get('/api/v1/phlebotomy/statistics');
+    return response.data.data;
+};
+
+export const getPhlebotomyWorklist = async (page = 0, size = 10) => {
+    const response = await axiosInstance.get(`/api/v1/phlebotomy/worklist?page=${page}&size=${size}`);
+    return response.data.data;
+};
+
+export const collectSample = async (sampleId: string, data: { notes?: string }) => {
+    const response = await axiosInstance.post(`/api/v1/phlebotomy/samples/${sampleId}/collect`, data);
+    return response.data.data;
+};
+
+export const rejectPhlebotomySample = async (sampleId: string, data: {
+    rejectionReason: string;
+    rejectionNotes?: string;
+}) => {
+    const response = await axiosInstance.post(`/api/v1/phlebotomy/samples/${sampleId}/reject`, data);
+    return response.data.data;
+};
+
+export const getCollectionHistory = async (page = 0, size = 10) => {
+    const response = await axiosInstance.get(`/api/v1/phlebotomy/collection-history?page=${page}&size=${size}`);
+    return response.data.data;
+};
+
+export const printSampleLabel = async (sampleId: string) => {
+    const response = await axiosInstance.post(`/api/v1/phlebotomy/samples/${sampleId}/print-label`);
+    return response.data.data;
+};
+
+export const getSupplies = async () => {
+    try {
+        const response = await axiosInstance.get('/api/v1/supplies');
+        const data = response.data?.data ?? [];
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('lims_supplies_cache', JSON.stringify(Array.isArray(data) ? data : []));
+        }
+        return data;
+    } catch (err: any) {
+        if (typeof window !== 'undefined') {
+            const cached = localStorage.getItem('lims_supplies_cache');
+            return cached ? JSON.parse(cached) : [];
+        }
+        if (err?.response?.status) throw err;
+        return [];
+    }
+};
+
+export const createSupply = async (data: Record<string, unknown>) => {
+    try {
+        const response = await axiosInstance.post('/api/v1/supplies', data);
+        return response.data.data;
+    } catch (err: any) {
+        if (typeof window !== 'undefined') {
+            const cached = localStorage.getItem('lims_supplies_cache');
+            const list = cached ? JSON.parse(cached) : [];
+            const newItem = {
+                id: crypto.randomUUID(),
+                ...data,
+                lastRestocked: new Date().toISOString().slice(0, 10),
+            };
+            const next = [...(Array.isArray(list) ? list : []), newItem];
+            localStorage.setItem('lims_supplies_cache', JSON.stringify(next));
+            return newItem;
+        }
+        throw err;
+    }
+};
+
+export const updateSupply = async (id: string, data: Record<string, unknown>) => {
+    try {
+        const response = await axiosInstance.patch(`/api/v1/supplies/${id}`, data);
+        return response.data.data;
+    } catch (err: any) {
+        if (typeof window !== 'undefined') {
+            const cached = localStorage.getItem('lims_supplies_cache');
+            const list = cached ? JSON.parse(cached) : [];
+            const next = (Array.isArray(list) ? list : []).map((item: any) =>
+                String(item?.id) === id ? { ...item, ...data } : item
+            );
+            localStorage.setItem('lims_supplies_cache', JSON.stringify(next));
+            return next.find((item: any) => String(item?.id) === id);
+        }
+        throw err;
+    }
+};
+
+export const deleteSupply = async (id: string) => {
+    try {
+        const response = await axiosInstance.delete(`/api/v1/supplies/${id}`);
+        return response.data.data;
+    } catch (err: any) {
+        if (typeof window !== 'undefined') {
+            const cached = localStorage.getItem('lims_supplies_cache');
+            const list = cached ? JSON.parse(cached) : [];
+            const next = (Array.isArray(list) ? list : []).filter((item: any) => String(item?.id) !== id);
+            localStorage.setItem('lims_supplies_cache', JSON.stringify(next));
+            return { id };
+        }
+        throw err;
+    }
+};
+
+export const getBills = async (page = 0, size = 100) => {
+    const response = await axiosInstance.get(`/api/v1/billing/bills?page=${page}&size=${size}`);
+    return response.data.data;
+};
+
+// Fetches payment history by extracting payments[] from all bills.
+// The backend has no standalone /payments endpoint — payments live inside each bill.
+export const getPaymentHistory = async (_page = 0, _size = 100) => {
+    const candidateEndpoints = [
+        `/api/v1/billing/bills?page=0&size=200`,
+        `/api/v1/bills?page=0&size=200`,
+    ];
+
+    let bills: any[] = [];
+    let lastError: any = null;
+
+    for (const endpoint of candidateEndpoints) {
+        try {
+            const response = await axiosInstance.get(endpoint);
+            bills = response.data?.data?.content ?? response.data?.data ?? [];
+            break;
+        } catch (err: any) {
+            lastError = err;
+        }
+    }
+
+    if (!Array.isArray(bills) || bills.length === 0) {
+        const status = lastError?.response?.status;
+        if (status === 404) return [];
+        if (lastError && status && status !== 404) throw lastError;
+        if (lastError && !status) throw lastError;
+    }
+
+    // Flatten payments[] out of each bill, enriching each payment with patient info
+    const payments: any[] = [];
+    for (const bill of bills) {
+        const billPayments: any[] = bill.payments ?? [];
+        for (const p of billPayments) {
+            payments.push({
+                id: p.id ?? p.paymentId,
+                transactionId: p.transactionId ?? p.id,
+                billId: bill.billId ?? bill.id,
+                orderId: bill.orderId,
+                patientName: bill.patientName,
+                patientId: bill.patientId,
+                amount: p.amount,
+                method: p.paymentMethod ?? p.method,
+                status: p.status ?? 'SUCCESS',
+                receivedBy: p.receivedBy ?? 'Staff',
+                dateTime: p.paymentDate ?? p.createdAt ?? p.date,
+                receiptNo: p.receiptNumber ?? p.transactionId ?? p.id,
+            });
+        }
+    }
+    return payments;
 };
