@@ -244,3 +244,109 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
     const response = await axiosInstance.get('/api/v1/audit-logs', { params });
     return response.data as AuditLogPage;
 };
+
+// --- MLT & Reception ---
+
+export type RejectionReason = 'HEMOLYZED' | 'INSUFFICIENT_VOLUME' | 'WRONG_CONTAINER' | 'CLOTTED' | 'CONTAMINATED' | 'UNLABELED' | 'OTHER';
+
+export interface MltWorklistItem {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    orderItemId: string;
+    patientId: string;
+    testName: string;
+    priority: string;
+    status: string;
+    collectedAt: string | number;
+}
+
+export interface ResultParameter {
+    parameterId: string;
+    parameterName: string;
+    result: string;
+    unit: string;
+    refLow: number;
+    refHigh: number;
+    flag: string;
+}
+
+export interface SampleResults {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    orderItemId: string;
+    patientName: string;
+    testName: string;
+    status: string;
+    results: ResultParameter[];
+    mltNotes: string;
+}
+
+export interface ResultItemRequest {
+    parameterId: string;
+    result: string;
+    unit?: string;
+    flag?: string;
+}
+
+export interface SubmitResultsRequest {
+    sampleId: string;
+    results: ResultItemRequest[];
+    mltNotes?: string;
+}
+
+export interface SampleRejectRequest {
+    rejectionReason: RejectionReason;
+    rejectionNotes?: string;
+}
+
+export interface VerificationPendingItem {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    priority: string;
+    status: string;
+    flag: string | null;
+    mltName: string | null;
+    submittedAt: string | number | null;
+}
+
+export const getMltWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/worklist');
+    return response.data as MltWorklistItem[];
+};
+
+export const getSampleResults = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/mlt/samples/${id}/results`);
+    return response.data as SampleResults;
+};
+
+export const submitResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results`, payload);
+};
+
+export const saveDraftResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/draft`, payload);
+};
+
+export const getReceptionSamples = async () => {
+    const response = await axiosInstance.get('/api/v1/reception/samples');
+    return response.data as MltWorklistItem[];
+};
+
+export const acceptSample = async (id: string) => {
+    await axiosInstance.post(`/api/v1/reception/samples/${id}/accept`);
+};
+
+export const rejectSample = async (id: string, payload: SampleRejectRequest) => {
+    await axiosInstance.post(`/api/v1/reception/samples/${id}/reject`, payload);
+};
+
+export const getVerificationPendingSamples = async () => {
+    const response = await axiosInstance.get('/api/v1/verification/pending');
+    return response.data as VerificationPendingItem[];
+};
