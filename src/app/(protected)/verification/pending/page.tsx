@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AxiosError } from 'axios';
 import { FLAG_COLORS, PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
 import { getVerificationPendingSamples, type VerificationPendingItem } from '@/lib/api';
 
@@ -12,19 +13,27 @@ export default function PendingVerificationPage() {
     const [samples, setSamples] = useState<VerificationPendingItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [apiUnavailable, setApiUnavailable] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
 
     const loadSamples = useCallback(async () => {
         setLoading(true);
         setError(null);
+        setApiUnavailable(false);
 
         try {
             const data = await getVerificationPendingSamples();
             setSamples(data);
         } catch (err) {
             console.error('Failed to load verification queue', err);
-            setError('Failed to load pending verification samples. Please try again.');
+
+            if (err instanceof AxiosError && err.response?.status === 404) {
+                setSamples([]);
+                setApiUnavailable(true);
+            } else {
+                setError('Failed to load pending verification samples. Please try again.');
+            }
         } finally {
             setLoading(false);
         }
@@ -82,6 +91,12 @@ export default function PendingVerificationPage() {
             {error && (
                 <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {error}
+                </div>
+            )}
+
+            {apiUnavailable && (
+                <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Verification queue integration is not available in this backend build yet.
                 </div>
             )}
 
@@ -151,7 +166,9 @@ export default function PendingVerificationPage() {
                 ) : filtered.length === 0 ? (
                     <div className="py-16 text-center text-slate-400">
                         <p className="text-sm font-medium">
-                            {samples.length === 0
+                            {apiUnavailable
+                                ? 'Pending verification data is not available in this environment yet.'
+                                : samples.length === 0
                                 ? 'No samples are currently waiting for verification.'
                                 : 'No samples match your current search.'}
                         </p>

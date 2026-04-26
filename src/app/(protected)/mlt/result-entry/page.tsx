@@ -463,6 +463,11 @@ function getDisplayFlag(parameter: ResultParameter): DisplayResultFlag | null {
         return null;
     }
 
+    const backendFlag = parameter.flag as DisplayResultFlag | null;
+    if (backendFlag === 'CRITICAL_HIGH' || backendFlag === 'CRITICAL_LOW') {
+        return backendFlag;
+    }
+
     const numericResult = parseNumericValue(parameter.result);
 
     if (numericResult !== null) {
@@ -482,7 +487,7 @@ function getDisplayFlag(parameter: ResultParameter): DisplayResultFlag | null {
         }
     }
 
-    return (parameter.flag as DisplayResultFlag | null) ?? null;
+    return backendFlag ?? null;
 }
 
 function parseNumericValue(value: string | null | undefined) {
