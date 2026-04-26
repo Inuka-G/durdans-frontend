@@ -345,7 +345,7 @@ export const saveDraftResults = async (id: string, payload: SubmitResultsRequest
 };
 
 export const submitResults = async (id: string, payload: SubmitResultsRequest) => {
-    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/submit`, payload);
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results`, payload);
 };
 
 export const getVerificationPendingSamples = async () => {
