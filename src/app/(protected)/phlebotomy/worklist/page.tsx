@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
-import { collectSample, getPhlebotomyWorklist, rejectSample } from '@/lib/api';
+import { collectSample, getPhlebotomyWorklist, rejectPhlebotomySample } from '@/lib/api';
 import type { Sample, TubeType } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
@@ -89,7 +89,7 @@ export default function PhlebotomyWorklistPage() {
     const handleReject = async (sampleId: string) => {
         try {
             setActionLoadingId(sampleId);
-            await rejectSample(sampleId, { rejectionReason: 'Rejected via worklist' });
+            await rejectPhlebotomySample(sampleId, { rejectionReason: 'Rejected via worklist' });
             await loadWorklist();
             alert(`Rejected ${sampleId}`);
         } catch (error) {

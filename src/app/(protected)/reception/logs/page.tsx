@@ -1,30 +1,135 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { MOCK_ACCESSION_LOGS, PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
+import { useEffect, useMemo, useState } from 'react';
+import { AxiosError } from 'axios';
+import { getAuditLogs, type AuditLog } from '@/lib/api';
+import { PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
 
 const PAGE_SIZE = 8;
-const ACTION_FILTERS = ['All Actions', 'VERIFIED', 'REJECTED'];
+const ACTION_FILTERS = ['All Actions', 'ACCEPTED', 'REJECTED'] as const;
+
+type LogActionFilter = typeof ACTION_FILTERS[number];
+
+type AccessioningLogRow = {
+    id: string;
+    sampleId: string;
+    patientName: string;
+    pid: string;
+    testType: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    action: 'ACCEPTED' | 'REJECTED';
+    status: string;
+    performedBy: string;
+    timestamp: string;
+    notes: string;
+};
 
 export default function AccessioningLogsPage() {
+    const [logs, setLogs] = useState<AccessioningLogRow[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
-    const [actionFilter, setActionFilter] = useState('All Actions');
+    const [actionFilter, setActionFilter] = useState<LogActionFilter>('All Actions');
     const [currentPage, setCurrentPage] = useState(1);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let active = true;
+
+        const loadLogs = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const response = await getAuditLogs({
+                    entityType: 'SAMPLE_ACCESSIONING',
+                    page: 0,
+                    size: 100,
+                });
+
+                if (!active) {
+                    return;
+                }
+
+                const mapped = response.content
+                    .map(mapAuditLogToRow)
+                    .filter((log): log is AccessioningLogRow => log !== null);
+
+                setLogs(mapped);
+            } catch (err) {
+                if (!active) {
+                    return;
+                }
+
+                setError(getApiErrorMessage(err));
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        void loadLogs();
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const filtered = useMemo(() => {
-        return MOCK_ACCESSION_LOGS.filter((l) => {
+        return logs.filter((l) => {
             const q = searchQuery.toLowerCase();
-            const matchesSearch = !q || l.sampleId.toLowerCase().includes(q) || l.patientName.toLowerCase().includes(q) || l.pid.toLowerCase().includes(q);
+            const matchesSearch = !q
+                || l.sampleId.toLowerCase().includes(q)
+                || l.patientName.toLowerCase().includes(q)
+                || l.pid.toLowerCase().includes(q)
+                || l.testType.toLowerCase().includes(q)
+                || l.performedBy.toLowerCase().includes(q);
             const matchesAction = actionFilter === 'All Actions' || l.action === actionFilter;
             return matchesSearch && matchesAction;
         });
-    }, [searchQuery, actionFilter]);
+    }, [logs, searchQuery, actionFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-    const verified = MOCK_ACCESSION_LOGS.filter(l => l.action === 'VERIFIED').length;
-    const rejected = MOCK_ACCESSION_LOGS.filter(l => l.action === 'REJECTED').length;
+    const accepted = logs.filter(l => l.action === 'ACCEPTED').length;
+    const rejected = logs.filter(l => l.action === 'REJECTED').length;
+
+    const handleExport = () => {
+        if (filtered.length === 0) {
+            return;
+        }
+
+        const headers = ['Sample ID', 'Patient', 'PID', 'Test', 'Priority', 'Action', 'Status', 'Performed By', 'Timestamp', 'Notes'];
+        const rows = filtered.map((log) => [
+            log.sampleId,
+            log.patientName,
+            log.pid,
+            log.testType,
+            log.priority,
+            log.action,
+            log.status,
+            log.performedBy,
+            log.timestamp,
+            log.notes,
+        ]);
+
+        const csvContent = [headers, ...rows]
+            .map((row) => row.map(escapeCsvValue).join(','))
+            .join('\r\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+        link.href = url;
+        link.download = `accessioning-logs-${timestamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+    };
 
     return (
         <div>
@@ -33,17 +138,23 @@ export default function AccessioningLogsPage() {
                 <p className="text-sm text-slate-500 mt-1">Audit trail of all sample accessioning actions.</p>
             </div>
 
+            {error && (
+                <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {error}
+                </div>
+            )}
+
             {/* Stats */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center mb-2"><span className="material-icons text-blue-600">history</span></div>
-                    <p className="text-2xl font-bold text-slate-800">{MOCK_ACCESSION_LOGS.length}</p>
+                    <p className="text-2xl font-bold text-slate-800">{logs.length}</p>
                     <p className="text-xs text-slate-500">Total Actions</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center mb-2"><span className="material-icons text-emerald-600">check_circle</span></div>
-                    <p className="text-2xl font-bold text-slate-800">{verified}</p>
-                    <p className="text-xs text-slate-500">Verified</p>
+                    <p className="text-2xl font-bold text-slate-800">{accepted}</p>
+                    <p className="text-xs text-slate-500">Accepted</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center mb-2"><span className="material-icons text-red-600">cancel</span></div>
@@ -63,7 +174,12 @@ export default function AccessioningLogsPage() {
                         <select className="border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20" value={actionFilter} onChange={(e) => { setActionFilter(e.target.value); setCurrentPage(1); }}>
                             {ACTION_FILTERS.map(f => <option key={f} value={f}>{f}</option>)}
                         </select>
-                        <button className="flex items-center gap-1.5 px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-600 hover:bg-slate-50 transition-all">
+                        <button
+                            type="button"
+                            onClick={handleExport}
+                            disabled={filtered.length === 0}
+                            className="flex items-center gap-1.5 px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-600 hover:bg-slate-50 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
                             <span className="material-icons text-base">download</span>Export
                         </button>
                     </div>
@@ -83,20 +199,22 @@ export default function AccessioningLogsPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {paginated.length === 0 ? (
-                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">No logs found</td></tr>
+                            {loading ? (
+                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">Loading accessioning logs...</td></tr>
+                            ) : paginated.length === 0 ? (
+                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">No accessioning logs found</td></tr>
                             ) : paginated.map((log) => (
                                 <tr key={log.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
                                     <td className="px-5 py-3 font-semibold text-primary">{log.sampleId}</td>
                                     <td className="px-4 py-3"><p className="font-medium text-slate-700">{log.patientName}</p><p className="text-xs text-slate-400">{log.pid}</p></td>
                                     <td className="px-4 py-3 text-slate-700">{log.testType}</td>
-                                    <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PRIORITY_COLORS[log.priority]}`}>{log.priority}</span></td>
+                                    <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PRIORITY_COLORS[log.priority] ?? 'bg-slate-100 text-slate-600'}`}>{log.priority}</span></td>
                                     <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${log.action === 'VERIFIED' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
-                                            <span className="material-icons text-xs">{log.action === 'VERIFIED' ? 'check_circle' : 'cancel'}</span>{log.action}
+                                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${log.action === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                                            <span className="material-icons text-xs">{log.action === 'ACCEPTED' ? 'check_circle' : 'cancel'}</span>{log.action}
                                         </span>
                                     </td>
-                                    <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${SAMPLE_STATUS_COLORS[log.status]}`}>{formatStatusLabel(log.status)}</span></td>
+                                    <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${SAMPLE_STATUS_COLORS[log.status] ?? 'bg-slate-100 text-slate-600'}`}>{formatStatusLabel(log.status)}</span></td>
                                     <td className="px-4 py-3 text-slate-500 text-xs">{log.performedBy}</td>
                                     <td className="px-4 py-3 text-slate-500">{log.timestamp}</td>
                                 </tr>
@@ -115,4 +233,80 @@ export default function AccessioningLogsPage() {
             </div>
         </div>
     );
+}
+
+function mapAuditLogToRow(log: AuditLog): AccessioningLogRow | null {
+    if (log.entityType !== 'SAMPLE_ACCESSIONING') {
+        return null;
+    }
+
+    const details = parseAuditDetails(log.details);
+    const action = log.action === 'REJECTED' ? 'REJECTED' : 'ACCEPTED';
+    const priority = toPriority(details.priority);
+
+    return {
+        id: log.id,
+        sampleId: details.sampleId || log.entityId || 'UNKNOWN_SAMPLE',
+        patientName: details.patientName || 'Unknown patient',
+        pid: details.pid || log.patientCode || 'UNKNOWN_PATIENT',
+        testType: details.testType || 'Accessioning action',
+        priority,
+        action,
+        status: details.status || action,
+        performedBy: log.performedBy || 'SYSTEM',
+        timestamp: formatTimestamp(log.timestamp),
+        notes: details.notes || '',
+    };
+}
+
+function parseAuditDetails(details: string | undefined): Record<string, string> {
+    if (!details) {
+        return {};
+    }
+
+    try {
+        const parsed = JSON.parse(details) as Record<string, unknown>;
+        return Object.fromEntries(
+            Object.entries(parsed).map(([key, value]) => [key, value == null ? '' : String(value)])
+        );
+    } catch {
+        return {};
+    }
+}
+
+function toPriority(priority: string | undefined): 'STAT' | 'URGENT' | 'NORMAL' {
+    if (priority === 'STAT' || priority === 'URGENT') {
+        return priority;
+    }
+
+    return 'NORMAL';
+}
+
+function formatTimestamp(timestamp: string): string {
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        return timestamp;
+    }
+
+    return date.toLocaleString('en-LK', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
+}
+
+function getApiErrorMessage(error: unknown): string {
+    if (error instanceof AxiosError) {
+        const message = error.response?.data?.message;
+        if (typeof message === 'string' && message.trim()) {
+            return message;
+        }
+    }
+
+    return 'Unable to load accessioning logs right now. Please try again.';
+}
+
+function escapeCsvValue(value: string): string {
+    const normalized = value.replace(/"/g, '""');
+    return `"${normalized}"`;
 }
