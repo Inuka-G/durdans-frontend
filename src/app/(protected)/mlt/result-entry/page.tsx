@@ -82,7 +82,7 @@ export default function ResultEntryPage() {
             );
             setMltNotes(data.mltNotes ?? '');
         } catch (err) {
-            console.error('Failed to load sample results', err);
+            console.warn('Failed to load sample results', err);
             setError(getApiErrorMessage(err, 'Failed to load sample result details. Please try again.'));
         } finally {
             setLoading(false);
@@ -159,7 +159,7 @@ export default function ResultEntryPage() {
             setSuccessMessage('Draft saved successfully.');
             await loadSample();
         } catch (err) {
-            console.error('Failed to save draft results', err);
+            console.warn('Failed to save draft results', err);
             setError(getApiErrorMessage(err, 'Failed to save draft results. Please try again.'));
         } finally {
             setSavingDraft(false);
@@ -198,7 +198,7 @@ export default function ResultEntryPage() {
             setSuccessMessage('Results submitted for verification successfully.');
             await loadSample();
         } catch (err) {
-            console.error('Failed to submit results', err);
+            console.warn('Failed to submit results', err);
             setError(getApiErrorMessage(err, 'Failed to submit results. Please try again.'));
         } finally {
             setSubmitting(false);

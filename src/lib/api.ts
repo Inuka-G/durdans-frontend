@@ -317,9 +317,81 @@ export interface VerificationPendingItem {
     submittedAt: string | number | null;
 }
 
+export interface MltAllWorklistItem {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    department: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    status: string;
+    collectedAt: string | null;
+}
+
+export interface SampleReprintItem {
+    id: string;
+    sampleId: string;
+    orderId: string | null;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    testType: string | null;
+    testCodes: string[] | null;
+    tubeTypes: string[] | null;
+    waitTimeMinutes: number;
+    status: string;
+    patient: {
+        pid: string | null;
+    } | null;
+    collectedAt: string | null;
+    collectedBy: string | null;
+    rejectionReason?: string | null;
+}
+
+export interface QcRunItem {
+    id: string;
+    instrument: string;
+    testGroup: string;
+    level: string;
+    result: string;
+    expected: string;
+    sd: string;
+    status: 'PASS' | 'WARN' | 'FAIL';
+    performedBy: string;
+    timestamp: string;
+}
+
+export interface QcDashboardData {
+    totalRuns: number;
+    passed: number;
+    warnings: number;
+    failures: number;
+    runs: QcRunItem[];
+}
+
+export interface InstrumentStatusItem {
+    id: string;
+    name: string;
+    type: string;
+    model: string;
+    serial: string;
+    status: 'online' | 'offline' | 'busy';
+    lastSync: string;
+    testsToday: number;
+    location: string;
+    qcStatus: 'PASS' | 'WARN' | 'FAIL';
+}
+
 export const getReceptionSamples = async () => {
     const response = await axiosInstance.get('/api/v1/reception/samples');
     return response.data as MltWorklistItem[];
+};
+
+export const searchSamplesForReprint = async (query: string) => {
+    const response = await axiosInstance.get('/api/v1/reception/samples/search', {
+        params: { query },
+    });
+    return response.data as SampleReprintItem[];
 };
 
 export const acceptSample = async (id: string) => {
@@ -333,6 +405,26 @@ export const rejectSample = async (id: string, payload: SampleRejectRequest) => 
 export const getMltWorklist = async () => {
     const response = await axiosInstance.get('/api/v1/mlt/worklist');
     return response.data as MltWorklistItem[];
+};
+
+export const getMltAllWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/all-worklist');
+    return response.data as MltAllWorklistItem[];
+};
+
+export const getQcDashboard = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/qc-dashboard');
+    return response.data as QcDashboardData;
+};
+
+export const getInstruments = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/instruments');
+    return response.data as InstrumentStatusItem[];
+};
+
+export const syncInstrument = async (id: string) => {
+    const response = await axiosInstance.post(`/api/v1/mlt/instruments/${id}/sync`);
+    return response.data as InstrumentStatusItem;
 };
 
 export const getSampleResults = async (id: string) => {

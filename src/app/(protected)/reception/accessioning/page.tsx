@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { AxiosError } from 'axios';
 import {
     acceptSample,
     getReceptionSamples,
@@ -31,6 +33,7 @@ export default function ReceptionAccessioningPage() {
     const [samples, setSamples] = useState<MltWorklistItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [testTypeFilter, setTestTypeFilter] = useState('All Test Types');
     const [currentPage, setCurrentPage] = useState(1);
@@ -50,7 +53,7 @@ export default function ReceptionAccessioningPage() {
             setSamples(data);
         } catch (err) {
             console.error('Failed to load reception samples', err);
-            setError('Failed to load reception samples. Please try again.');
+            setError(getApiErrorMessage(err, 'Failed to load reception samples. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -101,14 +104,16 @@ export default function ReceptionAccessioningPage() {
     const handleAccept = async (sampleId: string) => {
         setActiveSampleId(sampleId);
         setError(null);
+        setSuccessMessage(null);
 
         try {
             await acceptSample(sampleId);
             setAcceptedCount((count) => count + 1);
+            setSuccessMessage('Sample accepted successfully and moved to the MLT worklist.');
             await loadSamples();
         } catch (err) {
             console.error('Failed to accept sample', err);
-            setError('Failed to accept the sample. Please try again.');
+            setError(getApiErrorMessage(err, 'Failed to accept the sample. Please try again.'));
         } finally {
             setActiveSampleId(null);
         }
@@ -122,6 +127,7 @@ export default function ReceptionAccessioningPage() {
         setRejectReason(DEFAULT_REASON);
         setRejectNotes('');
         setError(null);
+        setSuccessMessage(null);
     };
 
     const closeRejectModal = () => {
@@ -142,6 +148,7 @@ export default function ReceptionAccessioningPage() {
 
         setActiveSampleId(rejectModal.sampleId);
         setError(null);
+        setSuccessMessage(null);
 
         try {
             await rejectSample(rejectModal.sampleId, {
@@ -150,11 +157,12 @@ export default function ReceptionAccessioningPage() {
             });
 
             setRejectedCount((count) => count + 1);
+            setSuccessMessage('Sample rejected successfully and removed from the accessioning queue.');
             closeRejectModal();
             await loadSamples();
         } catch (err) {
             console.error('Failed to reject sample', err);
-            setError('Failed to reject the sample. Please try again.');
+            setError(getApiErrorMessage(err, 'Failed to reject the sample. Please try again.'));
         } finally {
             setActiveSampleId(null);
         }
@@ -182,6 +190,12 @@ export default function ReceptionAccessioningPage() {
             {error && (
                 <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {error}
+                </div>
+            )}
+
+            {successMessage && (
+                <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                    {successMessage}
                 </div>
             )}
 
@@ -298,6 +312,12 @@ export default function ReceptionAccessioningPage() {
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     <div className="flex justify-end gap-2">
+                                                        <Link
+                                                            href={`/reception/quality-verification?sampleId=${sample.sampleId}`}
+                                                            className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
+                                                        >
+                                                            Verify
+                                                        </Link>
                                                         <button
                                                             type="button"
                                                             onClick={() => void handleAccept(sample.sampleId)}
@@ -458,4 +478,20 @@ function StatCard({ label, value, icon, iconClasses }: StatCardProps) {
             <p className="text-xs text-slate-500">{label}</p>
         </div>
     );
+}
+
+function getApiErrorMessage(error: unknown, fallbackMessage: string) {
+    if (error instanceof AxiosError) {
+        const responseMessage = error.response?.data?.message;
+
+        if (typeof responseMessage === 'string' && responseMessage.trim()) {
+            return responseMessage;
+        }
+    }
+
+    if (error instanceof Error && error.message.trim()) {
+        return error.message;
+    }
+
+    return fallbackMessage;
 }
