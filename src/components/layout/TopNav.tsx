@@ -39,6 +39,58 @@ export default function TopNav() {
 
     const resolveUrl = (url: string) => URL_MAP[url] || url;
 
+    const getNavLabel = (item: NavItem) => {
+        if (item.linkUrl === "/lab-supervision") {
+            return "Lab Supervisor";
+        }
+
+        if (item.linkUrl === "/pathology") {
+            return "Pathologist";
+        }
+
+        return item.displayText;
+    };
+
+    const getRoleTitle = () => {
+        if (pathname.startsWith("/verification")) {
+            return "Lab Supervisor";
+        }
+
+        if (pathname.startsWith("/clinical")) {
+            return "Pathologist";
+        }
+
+        if (pathname.startsWith("/branch")) {
+            return "Admin";
+        }
+
+        if (pathname.startsWith("/superadmin")) {
+            return "Super Admin";
+        }
+
+        return userName;
+    };
+
+    const getRoleSubtitle = () => {
+        if (pathname.startsWith("/verification")) {
+            return "Verification";
+        }
+
+        if (pathname.startsWith("/clinical")) {
+            return "Clinical Approval";
+        }
+
+        if (pathname.startsWith("/branch")) {
+            return "Branch Admin";
+        }
+
+        if (pathname.startsWith("/superadmin")) {
+            return "Super Admin";
+        }
+
+        return "Active User";
+    };
+
     const isActive = (url: string) => {
         const resolved = resolveUrl(url);
         // Find the module prefix for this link
@@ -88,7 +140,7 @@ export default function TopNav() {
                                         }`}
                                     href={href}
                                 >
-                                    {item.displayText}
+                                    {getNavLabel(item)}
                                 </Link>
                             );
                         })}
@@ -98,8 +150,8 @@ export default function TopNav() {
                     <button onClick={logout} className="text-sm text-slate-500 hover:text-primary transition-colors">Logout</button>
                     <div className="flex items-center gap-3 ml-2 pl-4 border-l border-slate-200">
                         <div className="text-right hidden sm:block">
-                            <p className="text-sm font-semibold leading-none">{pathname.startsWith("/branch") ? "Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : userName}</p>
-                            <p className="text-xs text-slate-500">{pathname.startsWith("/branch") ? "Branch Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : "Active User"}</p>
+                            <p className="text-sm font-semibold leading-none">{userName}</p>
+                            <p className="text-xs text-slate-500">{getRoleTitle()} • {getRoleSubtitle()}</p>
                         </div>
                         <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold ring-2 ring-primary/10">
                             {userName.charAt(0).toUpperCase()}
