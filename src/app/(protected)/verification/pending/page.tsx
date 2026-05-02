@@ -1,251 +1,559 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AxiosError } from 'axios';
-import { FLAG_COLORS, PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
-import { getVerificationPendingSamples, type VerificationPendingItem } from '@/lib/api';
+import { FLAG_COLORS, QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
+import { getPendingVerificationResults, TestResultSummary } from '@/lib/api';
 
 const PAGE_SIZE = 10;
 
+const isCriticalFlag = (flag?: string | null) => {
+    if (!flag) {
+        return false;
+    }
+
+    const normalizedFlag = flag.toUpperCase();
+    return normalizedFlag === 'CRITICAL_HIGH' || normalizedFlag === 'CRITICAL_LOW';
+};
+
+const formatTimestamp = (value?: string | null) => {
+    if (!value) {
+        return '—';
+    }
+
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return value;
+    }
+
+    return parsed.toLocaleString('en-LK', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+};
+
+const getVerificationLabel = (status?: string | null) => {
+    if (status === 'RETURNED_FOR_RECHECK') {
+        return 'Returned to Supervisor';
+    }
+
+    return 'Pending Verification';
+};
+
+const getStatusBadgeClassName = (status?: string | null) => {
+    if (status === 'RETURNED_FOR_RECHECK') {
+        return 'bg-orange-100 text-orange-700';
+    }
+
+    return 'bg-sky-100 text-sky-700';
+};
+
+const getQcStatusConfig = (qcStatus?: string | null) => {
+    if (!qcStatus) {
+        return { label: '?', className: 'bg-slate-100 text-slate-700' };
+    }
+
+    const normalizedStatus = qcStatus.toUpperCase();
+
+    if (normalizedStatus in QC_STATUS_CONFIG) {
+        const config = QC_STATUS_CONFIG[normalizedStatus as keyof typeof QC_STATUS_CONFIG];
+        return { label: config.label, className: config.className };
+    }
+
+    return { label: qcStatus, className: 'bg-slate-100 text-slate-700' };
+};
+
+const getFlagConfig = (flag?: string | null) => {
+    if (!flag) {
+        return { label: '—', className: 'bg-slate-100 text-slate-700' };
+    }
+
+    const normalizedFlag = flag.toUpperCase();
+
+    return {
+        label: normalizedFlag.replace(/_/g, ' '),
+        className: FLAG_COLORS[normalizedFlag] || 'bg-slate-100 text-slate-700'
+    };
+};
+
 export default function PendingVerificationPage() {
     const router = useRouter();
-    const [samples, setSamples] = useState<VerificationPendingItem[]>([]);
+    const [results, setResults] = useState<TestResultSummary[]>([]);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('ALL');
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [expandedReason, setExpandedReason] = useState<string | null>(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalElements, setTotalElements] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const [isLastPage, setIsLastPage] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [apiUnavailable, setApiUnavailable] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [currentPage, setCurrentPage] = useState(1);
 
-    const loadSamples = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        setApiUnavailable(false);
-
+    const loadPendingResults = async () => {
         try {
-            const data = await getVerificationPendingSamples();
-            setSamples(data);
-        } catch (err) {
-            console.error('Failed to load verification queue', err);
+            setLoading(true);
+            setError(null);
 
-            if (err instanceof AxiosError && err.response?.status === 404) {
-                setSamples([]);
-                setApiUnavailable(true);
-            } else {
-                setError('Failed to load pending verification samples. Please try again.');
-            }
+            const response = await getPendingVerificationResults(currentPage - 1, PAGE_SIZE);
+
+            setResults(response.content || []);
+            setTotalElements(response.totalElements ?? 0);
+            setTotalPages(Math.max(response.totalPages ?? 1, 1));
+            setIsLastPage(response.last ?? true);
+            setSelectedIds([]);
+            setExpandedReason(null);
+        } catch (loadError) {
+            console.error('Failed to load pending verification results', loadError);
+            setError('Failed to load pending verification results. Please try again.');
+            setResults([]);
+            setTotalElements(0);
+            setTotalPages(1);
+            setIsLastPage(true);
+            setSelectedIds([]);
         } finally {
             setLoading(false);
         }
-    }, []);
+    };
 
     useEffect(() => {
-        void loadSamples();
-    }, [loadSamples]);
+        void loadPendingResults();
+    }, [currentPage]);
 
-    const filtered = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        return samples.filter((sample) => {
-            return (
-                q.length === 0 ||
-                sample.barcode.toLowerCase().includes(q) ||
-                sample.patientName.toLowerCase().includes(q) ||
-                sample.patientId.toLowerCase().includes(q) ||
-                sample.testName.toLowerCase().includes(q) ||
-                (sample.mltName ?? '').toLowerCase().includes(q)
-            );
+    const filteredResults = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+
+        return results.filter((result) => {
+            const matchesSearch =
+                query.length === 0 ||
+                result.resultId.toLowerCase().includes(query) ||
+                (result.patientName ?? '').toLowerCase().includes(query) ||
+                (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query);
+
+            const matchesStatus =
+                statusFilter === 'ALL' ||
+                (statusFilter === 'PENDING' && result.status === 'ENTERED') ||
+                (statusFilter === 'RETURNED_TO_SUPERVISOR' &&
+                    result.status === 'RETURNED_FOR_RECHECK') ||
+                (statusFilter === 'CRITICAL' && isCriticalFlag(result.flag));
+
+            return matchesSearch && matchesStatus;
         });
-    }, [samples, searchQuery]);
+    }, [results, searchQuery, statusFilter]);
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    const totalPending = results.filter((result) => result.status === 'ENTERED').length;
+    const returnedToSupervisorCount = results.filter(
+        (result) => result.status === 'RETURNED_FOR_RECHECK'
+    ).length;
+    const criticalPending = results.filter((result) => isCriticalFlag(result.flag)).length;
+    const isFiltering = searchQuery.trim().length > 0 || statusFilter !== 'ALL';
 
-    useEffect(() => {
-        if (currentPage > totalPages) {
-            setCurrentPage(totalPages);
+    const allVisibleSelected =
+        filteredResults.length > 0 && filteredResults.every((result) => selectedIds.includes(result.resultId));
+
+    const handleToggleSelectAll = () => {
+        if (allVisibleSelected) {
+            setSelectedIds([]);
+            return;
         }
-    }, [currentPage, totalPages]);
 
-    const totalPending = samples.length;
-    const urgentPending = samples.filter((sample) => sample.priority === 'URGENT' || sample.priority === 'STAT').length;
-    const abnormalCount = samples.filter((sample) => sample.flag && sample.flag !== 'NORMAL').length;
+        setSelectedIds(filteredResults.map((result) => result.resultId));
+    };
+
+    const handleToggleSelectOne = (resultId: string) => {
+        setSelectedIds((previous) =>
+            previous.includes(resultId)
+                ? previous.filter((id) => id !== resultId)
+                : [...previous, resultId]
+        );
+    };
+
+    const handleReview = (resultId: string) => {
+        router.push(`/verification/review/${resultId}`);
+    };
 
     return (
-        <div>
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Pending Verification</h1>
-                    <p className="text-sm text-slate-500 mt-1">Review and approve laboratory test results for clinical release.</p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => void loadSamples()}
-                    disabled={loading}
-                    className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    <span className={`material-icons text-sm ${loading ? 'animate-spin' : ''}`}>refresh</span>
-                    Refresh
-                </button>
-            </div>
-
-            {error && (
-                <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                    {error}
-                </div>
-            )}
-
-            {apiUnavailable && (
-                <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                    Verification queue integration is not available in this backend build yet.
-                </div>
-            )}
-
-            {/* Stat Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                    <div className="flex items-center justify-between mb-2">
-                        <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
-                            <span className="material-icons text-blue-600">biotech</span>
-                        </div>
-                    </div>
-                    <p className="text-2xl font-bold text-slate-800">{totalPending}</p>
-                    <p className="text-xs text-slate-500">Total Pending Samples</p>
-                </div>
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                    <div className="flex items-center justify-between mb-2">
-                        <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
-                            <span className="material-icons text-red-600">warning</span>
-                        </div>
-                        <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-lg">Urgent</span>
-                    </div>
-                    <p className="text-2xl font-bold text-slate-800">{urgentPending}</p>
-                    <p className="text-xs text-slate-500">Urgent Pending Samples</p>
-                </div>
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                    <div className="flex items-center justify-between mb-2">
-                        <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center">
-                            <span className="material-icons text-orange-600">monitor_heart</span>
-                        </div>
-                        <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-lg">Abnormal</span>
-                    </div>
-                    <p className="text-2xl font-bold text-slate-800">{abnormalCount}</p>
-                    <p className="text-xs text-slate-500">Abnormal Result Sets</p>
-                </div>
-            </div>
-
-            {/* Table Card */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60">
-                {/* Toolbar */}
-                <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4">
-                    <div className="w-full sm:w-auto text-xs font-bold uppercase tracking-wider text-slate-400">
-                        Samples waiting for supervisor verification
-                    </div>
-                    <div className="flex gap-3 w-full sm:w-auto">
-                        <div className="relative">
-                            <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
-                            <input
-                                type="text"
-                                placeholder="Search barcode, patient, or test..."
-                                className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Table */}
-                {loading ? (
-                    <div className="py-16 text-center">
-                        <div className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-primary" />
-                        <p className="mt-3 text-sm text-slate-500">Loading pending verification samples...</p>
-                    </div>
-                ) : filtered.length === 0 ? (
-                    <div className="py-16 text-center text-slate-400">
-                        <p className="text-sm font-medium">
-                            {apiUnavailable
-                                ? 'Pending verification data is not available in this environment yet.'
-                                : samples.length === 0
-                                ? 'No samples are currently waiting for verification.'
-                                : 'No samples match your current search.'}
+        <div className="min-h-screen bg-slate-50">
+            <div className="mx-auto max-w-7xl px-6 py-8">
+                <div className="mb-8">
+                    <div>
+                        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-sky-700">
+                            Technical Verification
                         </p>
+                        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+                            Verification Dashboard
+                        </h1>
                     </div>
-                ) : (
+                </div>
+
+                <div className="mb-8 grid gap-4 md:grid-cols-3">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <p className="text-sm font-medium text-slate-500">Pending Verification</p>
+                                <p className="mt-3 text-3xl font-bold text-slate-900">{totalPending}</p>
+                            </div>
+                            <DashboardCardIcon tone="sky">
+                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
+                                    <path d="M9 3h6" strokeLinecap="round" />
+                                    <path d="M12 8v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
+                                    <circle cx="12" cy="13" r="8" />
+                                </svg>
+                            </DashboardCardIcon>
+                        </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <p className="text-sm font-medium text-slate-500">Returned to Supervisor</p>
+                                <p className="mt-3 text-3xl font-bold text-slate-900">{returnedToSupervisorCount}</p>
+                            </div>
+                            <DashboardCardIcon tone="amber">
+                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
+                                    <path d="M10 8 6 12l4 4" strokeLinecap="round" strokeLinejoin="round" />
+                                    <path d="M6 12h8a4 4 0 1 1 0 8h-1" strokeLinecap="round" strokeLinejoin="round" />
+                                    <path d="M14 4a4 4 0 0 1 4 4v1" strokeLinecap="round" />
+                                </svg>
+                            </DashboardCardIcon>
+                        </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <p className="text-sm font-medium text-slate-500">Critical Cases</p>
+                                <p className="mt-3 text-3xl font-bold text-slate-900">{criticalPending}</p>
+                            </div>
+                            <DashboardCardIcon tone="rose">
+                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
+                                    <path d="M12 4 4 18h16L12 4Z" strokeLinecap="round" strokeLinejoin="round" />
+                                    <path d="M12 9v4" strokeLinecap="round" />
+                                    <circle cx="12" cy="16" r=".8" fill="currentColor" stroke="none" />
+                                </svg>
+                            </DashboardCardIcon>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-wrap gap-2">
+                        {[
+                            { key: 'ALL', label: 'All', count: results.length },
+                            { key: 'PENDING', label: 'Pending', count: totalPending },
+                            {
+                                key: 'RETURNED_TO_SUPERVISOR',
+                                label: 'Returned to Supervisor',
+                                count: returnedToSupervisorCount
+                            },
+                            {
+                                key: 'CRITICAL',
+                                label: 'Critical Cases',
+                                count: criticalPending
+                            }
+                        ].map((filter) => {
+                            const isActive = statusFilter === filter.key;
+
+                            return (
+                                <button
+                                    key={filter.key}
+                                    type="button"
+                                    onClick={() => {
+                                        setStatusFilter(filter.key);
+                                        setSelectedIds([]);
+                                    }}
+                                    className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                        isActive
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
+                                    }`}
+                                >
+                                    {filter.label}
+                                    <span
+                                        className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                                            isActive ? 'bg-white/20 text-white' : 'bg-white text-sky-700'
+                                        }`}
+                                    >
+                                        {filter.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="w-full max-w-md">
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(event) => setSearchQuery(event.target.value)}
+                            placeholder="Search by result ID, patient, or technician"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white"
+                        />
+                    </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50">
-                                    <th className="px-4 py-3 border-b border-slate-100">Barcode</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Patient</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Test Type</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">MLT Name</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Priority</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Flag</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Status</th>
-                                    <th className="px-4 py-3 border-b border-slate-100">Submitted</th>
-                                    <th className="px-4 py-3 border-b border-slate-100 text-right">Actions</th>
+                        <table className="min-w-full divide-y divide-slate-200">
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    <th className="px-4 py-3 text-left">
+                                        <input
+                                            type="checkbox"
+                                            checked={allVisibleSelected}
+                                            onChange={handleToggleSelectAll}
+                                            disabled={filteredResults.length === 0}
+                                            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                                        />
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Result ID
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Patient
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Test Type
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        MLT Name
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        QC Status
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Flag
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Status
+                                    </th>
+                                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Actions
+                                    </th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                {paginated.map((sample) => {
-                                    const flagClass = sample.flag ? FLAG_COLORS[sample.flag] ?? 'bg-slate-100 text-slate-600' : 'bg-slate-100 text-slate-600';
-                                    return (
-                                        <tr key={sample.sampleId} className="border-b border-slate-50 last:border-0 transition-colors hover:bg-slate-50/50">
-                                            <td className="px-4 py-3 font-semibold text-primary">{sample.barcode}</td>
-                                            <td className="px-4 py-3">
-                                                <p className="font-semibold text-slate-800">{sample.patientName}</p>
-                                                <p className="text-xs text-slate-400">{sample.patientId}</p>
-                                            </td>
-                                            <td className="px-4 py-3 text-slate-600">{sample.testName}</td>
-                                            <td className="px-4 py-3 text-slate-600">{sample.mltName ?? '-'}</td>
-                                            <td className="px-4 py-3">
-                                                <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${PRIORITY_COLORS[sample.priority as keyof typeof PRIORITY_COLORS] ?? 'bg-slate-100 text-slate-600'}`}>
-                                                    {formatStatusLabel(sample.priority)}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${flagClass}`}>
-                                                    {sample.flag ?? 'UNFLAGGED'}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${SAMPLE_STATUS_COLORS[sample.status] ?? 'bg-slate-100 text-slate-600'}`}>
-                                                    {formatStatusLabel(sample.status)}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 text-xs text-slate-500">{formatSubmittedAt(sample.submittedAt)}</td>
-                                            <td className="px-4 py-3 text-right">
+
+                            <tbody className="divide-y divide-slate-100 bg-white">
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                            <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+                                                <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-slate-800" />
+                                                <p className="text-sm font-medium text-slate-700">
+                                                    Loading pending verification results...
+                                                </p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : error ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                            <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+                                                <p className="text-base font-semibold text-slate-900">{error}</p>
                                                 <button
-                                                    onClick={() => router.push(`/verification/review/${sample.sampleId}`)}
-                                                    className="px-4 py-1.5 text-xs font-bold rounded-lg transition-colors text-white bg-primary hover:bg-primary/90"
+                                                    type="button"
+                                                    onClick={() => {
+                                                        void loadPendingResults();
+                                                    }}
+                                                    className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-700"
                                                 >
-                                                    Review
+                                                    Retry
                                                 </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : filteredResults.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                            <div className="mx-auto max-w-md">
+                                                <p className="text-base font-semibold text-slate-900">
+                                                    {isFiltering
+                                                        ? 'No cases match the current search or filter'
+                                                        : 'No cases are currently waiting for supervisor review'}
+                                                </p>
+                                                <p className="mt-2 text-sm text-slate-500">
+                                                    {isFiltering
+                                                        ? 'Try changing the search term or filter to see more results.'
+                                                        : 'Newly entered, returned, or critical cases will appear here automatically.'}
+                                                </p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredResults.map((result) => {
+                                        const isReturned = result.status === 'RETURNED_FOR_RECHECK';
+                                        const isExpanded = expandedReason === result.resultId;
+
+                                        return (
+                                            <React.Fragment key={result.resultId}>
+                                                <tr className="transition hover:bg-slate-50">
+                                                    <td className="px-4 py-4 align-top">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(result.resultId)}
+                                                            onChange={() => handleToggleSelectOne(result.resultId)}
+                                                            className="mt-1 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                                                        />
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleReview(result.resultId)}
+                                                            className="text-left text-sm font-semibold text-slate-900 transition hover:text-sky-700"
+                                                        >
+                                                            {result.resultId}
+                                                        </button>
+                                                        <p className="mt-1 text-xs text-slate-500">
+                                                            Updated {formatTimestamp(result.updatedAt)}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        <p className="text-sm font-semibold text-slate-900">
+                                                            {result.patientName || 'Unknown patient'}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        <p className="text-sm font-medium text-slate-700">
+                                                            {result.testType || '-'}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        <p className="text-sm text-slate-700">
+                                                            {result.mltName || result.technicianName || '-'}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        {(() => {
+                                                            const qcStatus = getQcStatusConfig(result.qcStatus);
+                                                            return (
+                                                                <span
+                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${qcStatus.className}`}
+                                                                >
+                                                                    {qcStatus.label}
+                                                                </span>
+                                                            );
+                                                        })()}
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        {(() => {
+                                                            const flag = getFlagConfig(result.flag);
+                                                            return (
+                                                                <span
+                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${flag.className}`}
+                                                                >
+                                                                    {flag.label}
+                                                                </span>
+                                                            );
+                                                        })()}
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        <span
+                                                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusBadgeClassName(result.status)}`}
+                                                        >
+                                                            {getVerificationLabel(result.status)}
+                                                        </span>
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top text-right">
+                                                        <div className="flex justify-end gap-2">
+                                                            {isReturned && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setExpandedReason((previous) =>
+                                                                            previous === result.resultId
+                                                                                ? null
+                                                                                : result.resultId
+                                                                        )
+                                                                    }
+                                                                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                                                >
+                                                                    {isExpanded ? 'Hide Info' : 'View Info'}
+                                                                </button>
+                                                            )}
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleReview(result.resultId)}
+                                                                className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700"
+                                                            >
+                                                                Review
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+
+                                                {isReturned && isExpanded && (
+                                                    <tr className="bg-amber-50/60">
+                                                        <td colSpan={9} className="px-6 py-4">
+                                                            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                                                <p className="text-sm font-semibold text-amber-900">
+                                                                    {getVerificationLabel(result.status)}
+                                                                </p>
+                                                                {result.pathologistName && (
+                                                                    <p className="mt-1 text-xs font-medium text-amber-700">
+                                                                        Returned by: {result.pathologistName}
+                                                                    </p>
+                                                                )}
+                                                                <p className="mt-1 text-sm text-amber-800">
+                                                                    {result.returnReason || 'No return reason provided.'}
+                                                                </p>
+                                                                <p className="mt-2 text-xs text-amber-700">
+                                                                    Last updated: {formatTimestamp(result.updatedAt)}
+                                                                </p>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </React.Fragment>
+                                        );
+                                    })
+                                )}
                             </tbody>
                         </table>
                     </div>
-                )}
 
-                {/* Pagination */}
-                <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 text-sm text-slate-500 bg-slate-50/50">
-                    <p>Showing {filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length} samples</p>
-                    <div className="flex items-center gap-2">
-                        <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="p-1 border border-slate-200 rounded-md hover:bg-white disabled:opacity-40 transition-colors">
-                            <span className="material-icons text-lg">chevron_left</span>
-                        </button>
-                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                            <button key={page} onClick={() => setCurrentPage(page)} className={`w-7 h-7 rounded-md text-sm font-bold transition-colors ${currentPage === page ? 'bg-primary text-white' : 'border border-slate-200 hover:bg-white text-slate-600'}`}>{page}</button>
-                        ))}
-                        <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(p => p + 1)} className="p-1 border border-slate-200 rounded-md hover:bg-white disabled:opacity-40 transition-colors">
-                            <span className="material-icons text-lg">chevron_right</span>
-                        </button>
+                    <div className="flex flex-col gap-3 border-t border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-sm text-slate-500">
+                            Showing {totalElements === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to{' '}
+                            {Math.min(currentPage * PAGE_SIZE, totalElements)} of {totalElements} results
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setCurrentPage((previous) => Math.max(previous - 1, 1))}
+                                disabled={currentPage === 1 || loading}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Previous
+                            </button>
+                            <span className="px-2 text-sm font-medium text-slate-600">
+                                Page {currentPage} of {totalPages}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setCurrentPage((previous) =>
+                                        previous < totalPages ? previous + 1 : previous
+                                    )
+                                }
+                                disabled={loading || currentPage >= totalPages || isLastPage}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Next
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -253,16 +561,24 @@ export default function PendingVerificationPage() {
     );
 }
 
-function formatSubmittedAt(value: string | number | null) {
-    if (!value) {
-        return '-';
-    }
+const DashboardCardIcon = ({
+    tone,
+    children
+}: {
+    tone: 'sky' | 'amber' | 'rose';
+    children: React.ReactNode;
+}) => {
+    const toneClasses = {
+        sky: 'bg-sky-100 text-sky-700',
+        amber: 'bg-amber-100 text-amber-700',
+        rose: 'bg-rose-100 text-rose-700'
+    };
 
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return '-';
-    }
-
-    return date.toLocaleString();
-}
+    return (
+        <span
+            className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${toneClasses[tone]}`}
+        >
+            {children}
+        </span>
+    );
+};
