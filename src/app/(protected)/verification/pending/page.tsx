@@ -18,7 +18,7 @@ const isCriticalFlag = (flag?: string | null) => {
 
 const formatTimestamp = (value?: string | null) => {
     if (!value) {
-        return 'â€”';
+        return '—';
     }
 
     const parsed = new Date(value);
@@ -68,7 +68,7 @@ const getQcStatusConfig = (qcStatus?: string | null) => {
 
 const getFlagConfig = (flag?: string | null) => {
     if (!flag) {
-        return { label: 'â€”', className: 'bg-slate-100 text-slate-700' };
+        return { label: '—', className: 'bg-slate-100 text-slate-700' };
     }
 
     const normalizedFlag = flag.toUpperCase();

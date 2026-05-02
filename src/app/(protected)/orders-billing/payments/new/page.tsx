@@ -3,102 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatCurrency, formatDateTime, PAYMENT_METHODS } from '@/constants/orders-billing';
+import { getOrders, getBillByOrderId, processPayment } from '@/lib/api';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockPatientsWithBills = [
-    {
-        id: '1', billId: 'INV-2023-004521', orderId: 'ORD-55429', billDate: '2023-10-25T10:30:00',
-        patient: { name: 'Anura Kumara Jayantha', id: 'DH-88291', age: 42, gender: 'Male', phone: '+94 77 123 4567' },
-        subtotal: 4500, serviceCharge: 225, discount: 0, totalAmount: 4725,
-        paidAmount: 0, outstandingAmount: 4725, paymentStatus: 'PENDING',
-        tests: [
-            { name: 'Complete Blood Count (CBC)', code: 'LBT-001', price: 1200 },
-            { name: 'Lipid Profile', code: 'LBT-042', price: 2450 },
-            { name: 'Fasting Blood Sugar (FBS)', code: 'LBT-011', price: 850 },
-        ],
-    },
-    {
-        id: '2', billId: 'INV-2023-004520', orderId: 'ORD-55428', billDate: '2023-10-25T11:45:00',
-        patient: { name: 'Dilhani Perera', id: 'DH-88302', age: 35, gender: 'Female', phone: '+94 71 234 5678' },
-        subtotal: 12400, serviceCharge: 0, discount: 0, totalAmount: 12400,
-        paidAmount: 12400, outstandingAmount: 0, paymentStatus: 'PAID',
-        tests: [
-            { name: 'Vitamin D (25-OH)', code: 'LBT-025', price: 11000 },
-            { name: 'Serum Creatinine', code: 'LBT-018', price: 1400 },
-        ],
-    },
-    {
-        id: '3', billId: 'INV-2023-004519', orderId: 'ORD-55425', billDate: '2023-10-24T14:20:00',
-        patient: { name: 'Maithripala Silva', id: 'DH-88411', age: 55, gender: 'Male', phone: '+94 76 345 6789' },
-        subtotal: 8500, serviceCharge: 425, discount: 0, totalAmount: 8925,
-        paidAmount: 0, outstandingAmount: 8925, paymentStatus: 'OVERDUE',
-        tests: [
-            { name: 'HbA1c', code: 'LBT-005', price: 1800 },
-            { name: 'Lipid Profile', code: 'LBT-042', price: 2450 },
-            { name: 'Complete Blood Count', code: 'LBT-001', price: 1200 },
-            { name: 'Liver Function Test', code: 'LBT-015', price: 3050 },
-        ],
-    },
-    {
-        id: '4', billId: 'INV-2023-004518', orderId: 'ORD-55421', billDate: '2023-10-24T09:30:00',
-        patient: { name: 'Shirani Karunaratne', id: 'DH-88450', age: 38, gender: 'Female', phone: '+94 77 456 7890' },
-        subtotal: 3200, serviceCharge: 0, discount: 0, totalAmount: 3200,
-        paidAmount: 3200, outstandingAmount: 0, paymentStatus: 'PAID',
-        tests: [{ name: 'Thyroid Profile (TSH, T3, T4)', code: 'LBT-020', price: 3200 }],
-    },
-    {
-        id: '5', billId: 'INV-2023-004517', orderId: 'ORD-55420', billDate: '2023-10-23T09:15:00',
-        patient: { name: 'Kamal Bandara', id: 'DH-88399', age: 48, gender: 'Male', phone: '+94 70 567 8901' },
-        subtotal: 6700, serviceCharge: 335, discount: 0, totalAmount: 7035,
-        paidAmount: 3000, outstandingAmount: 4035, paymentStatus: 'PARTIAL',
-        tests: [
-            { name: 'Lipid Profile', code: 'LBT-042', price: 2450 },
-            { name: 'Fasting Blood Sugar', code: 'LBT-011', price: 850 },
-            { name: 'Thyroid Profile', code: 'LBT-020', price: 3400 },
-        ],
-    },
-    {
-        id: '6', billId: 'INV-2023-004516', orderId: 'ORD-55418', billDate: '2023-10-23T16:45:00',
-        patient: { name: 'Priyantha Rajapaksa', id: 'DH-88310', age: 60, gender: 'Male', phone: '+94 71 678 9012' },
-        subtotal: 5100, serviceCharge: 255, discount: 0, totalAmount: 5355,
-        paidAmount: 0, outstandingAmount: 5355, paymentStatus: 'OVERDUE',
-        tests: [
-            { name: 'Kidney Function Test', code: 'LBT-017', price: 2200 },
-            { name: 'Urine Full Report', code: 'LBT-008', price: 900 },
-            { name: 'ECG', code: 'LBT-030', price: 2000 },
-        ],
-    },
-    {
-        id: '7', billId: 'INV-2023-004515', orderId: 'ORD-55415', billDate: '2023-10-22T10:20:00',
-        patient: { name: 'Sandya Fernando', id: 'DH-88275', age: 29, gender: 'Female', phone: '+94 76 789 0123' },
-        subtotal: 9800, serviceCharge: 490, discount: 0, totalAmount: 10290,
-        paidAmount: 10290, outstandingAmount: 0, paymentStatus: 'PAID',
-        tests: [
-            { name: 'Complete Blood Count', code: 'LBT-001', price: 1200 },
-            { name: 'Liver Function Test', code: 'LBT-015', price: 3050 },
-            { name: 'Kidney Function Test', code: 'LBT-017', price: 2200 },
-            { name: 'Lipid Profile', code: 'LBT-042', price: 2450 },
-            { name: 'Vitamin D', code: 'LBT-025', price: 900 },
-        ],
-    },
-    {
-        id: '8', billId: 'INV-2023-004514', orderId: 'ORD-55412', billDate: '2023-10-22T14:30:00',
-        patient: { name: 'Nirosha Wickramasinghe', id: 'DH-88201', age: 45, gender: 'Female', phone: '+94 77 890 1234' },
-        subtotal: 2800, serviceCharge: 140, discount: 0, totalAmount: 2940,
-        paidAmount: 1500, outstandingAmount: 1440, paymentStatus: 'PARTIAL',
-        tests: [
-            { name: 'HbA1c', code: 'LBT-005', price: 1800 },
-            { name: 'Fasting Blood Sugar', code: 'LBT-011', price: 850 },
-            { name: 'Serum Creatinine', code: 'LBT-018', price: 150 },
-        ],
-    },
-];
-
-type Bill = typeof mockPatientsWithBills[0];
 type Step = 'search' | 'payment' | 'success';
-
-// ─── Status badge helper ───────────────────────────────────────────────────────
 
 const PAYMENT_STATUS_COLORS: Record<string, string> = {
     PENDING: 'bg-amber-50 text-amber-700 border border-amber-200',
@@ -107,16 +14,17 @@ const PAYMENT_STATUS_COLORS: Record<string, string> = {
     OVERDUE: 'bg-red-50 text-red-700 border border-red-200',
 };
 
-// ─── Page Component ───────────────────────────────────────────────────────────
-
 export default function NewPaymentPage() {
     const router = useRouter();
 
     const [currentStep, setCurrentStep] = useState<Step>('search');
     const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState<Bill[]>([]);
-    const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
+    const [searchResults, setSearchResults] = useState<any[]>([]);
+    const [selectedBill, setSelectedBill] = useState<any | null>(null);
+    const [isSearching, setIsSearching] = useState(false);
+    const [searchError, setSearchError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
     const [receiptId, setReceiptId] = useState('');
     const [transactionId] = useState(() => `TXN-${Math.floor(100000 + Math.random() * 900000)}`);
 
@@ -124,30 +32,64 @@ export default function NewPaymentPage() {
         amount: '',
         method: 'CASH',
         notes: '',
-        receivedBy: 'Dr. Adrian S.',
+        receivedBy: '',
+        bankReferenceNo: '',
+        bankName: '',
+        insuranceClaimNo: '',
         bankReceipt: null as File | null,
     });
 
-    // ── Search ────────────────────────────────────────────────────────────────
-    const handleSearch = () => {
+    // ── Search ─────────────────────────────────────────────────────────────────
+    const handleSearch = async () => {
         if (!searchQuery.trim()) return;
-        const q = searchQuery.toLowerCase();
-        const results = mockPatientsWithBills.filter(b =>
-            b.patient.name.toLowerCase().includes(q) ||
-            b.patient.id.toLowerCase().includes(q) ||
-            b.billId.toLowerCase().includes(q) ||
-            b.orderId.toLowerCase().includes(q)
-        );
-        setSearchResults(results);
+        try {
+            setIsSearching(true);
+            setSearchError(null);
+            setSearchResults([]);
+
+            // Fetch all orders and filter client-side by query
+            const data = await getOrders(0, 100);
+            const orders = data?.content ?? data ?? [];
+            const q = searchQuery.toLowerCase();
+
+            const matched = (Array.isArray(orders) ? orders : []).filter((o: any) =>
+                o.patientName?.toLowerCase().includes(q) ||
+                o.patientId?.toLowerCase().includes(q) ||
+                o.orderId?.toLowerCase().includes(q)
+            );
+
+            // Fetch bills for matched orders
+            const billPromises = matched.map(async (order: any) => {
+                try {
+                    const bill = await getBillByOrderId(order.id ?? order.orderId);
+                    return bill ?? null;
+                } catch {
+                    return null;
+                }
+            });
+
+            const bills = (await Promise.all(billPromises)).filter(Boolean);
+
+            // Also try direct bill ID search if query looks like INV-
+            if (q.startsWith('inv-') || q.startsWith('inv')) {
+                // Already covered if getBills endpoint exists — skip for now
+            }
+
+            setSearchResults(bills);
+        } catch (err: any) {
+            setSearchError(err?.message || 'Search failed. Please try again.');
+        } finally {
+            setIsSearching(false);
+        }
     };
 
-    const handleSelectBill = (bill: Bill) => {
+    const handleSelectBill = (bill: any) => {
         setSelectedBill(bill);
-        setFormData(prev => ({ ...prev, amount: bill.outstandingAmount.toString() }));
+        setFormData(prev => ({ ...prev, amount: (bill.outstandingAmount ?? 0).toString() }));
         setCurrentStep('payment');
     };
 
-    // ── Submit ────────────────────────────────────────────────────────────────
+    // ── Submit ─────────────────────────────────────────────────────────────────
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const amount = parseFloat(formData.amount);
@@ -157,20 +99,34 @@ export default function NewPaymentPage() {
             alert(`Amount cannot exceed outstanding balance of ${formatCurrency(selectedBill.outstandingAmount)}`);
             return;
         }
-        if (formData.method === 'BANK_TRANSFER' && !formData.bankReceipt) {
-            alert('Please upload a bank receipt for bank transfers');
+        if (formData.method === 'BANK_TRANSFER' && !formData.bankReceipt && !formData.bankReferenceNo) {
+            alert('Please provide a bank reference number for bank transfers');
             return;
         }
 
-        setIsSubmitting(true);
-        setTimeout(() => {
-            setReceiptId(`RCP-${Date.now()}`);
+        try {
+            setIsSubmitting(true);
+            setSubmitError(null);
+
+            const result = await processPayment(selectedBill.id, {
+                billId: selectedBill.id,
+                amount,
+                paymentMethod: formData.method as any,
+                bankReferenceNo: formData.bankReferenceNo || undefined,
+                bankName: formData.bankName || undefined,
+                insuranceClaimNo: formData.insuranceClaimNo || undefined,
+            });
+
+            setReceiptId(result?.receiptNo ?? result?.id ?? `RCP-${Date.now()}`);
             setCurrentStep('success');
+        } catch (err: any) {
+            setSubmitError(err?.message || 'Payment failed. Please try again.');
+        } finally {
             setIsSubmitting(false);
-        }, 1200);
+        }
     };
 
-    // ── Step indicator ────────────────────────────────────────────────────────
+    // ── Step indicator ─────────────────────────────────────────────────────────
     const steps = [
         { key: 'search', label: 'Find Bill', icon: 'search' },
         { key: 'payment', label: 'Payment', icon: 'payments' },
@@ -183,7 +139,6 @@ export default function NewPaymentPage() {
     if (currentStep === 'search') {
         return (
             <div>
-                {/* Header */}
                 <div className="flex items-center justify-between mb-6">
                     <button
                         onClick={() => router.push('/orders-billing')}
@@ -233,7 +188,7 @@ export default function NewPaymentPage() {
                         </div>
                         {searchQuery && (
                             <button
-                                onClick={() => { setSearchQuery(''); setSearchResults([]); }}
+                                onClick={() => { setSearchQuery(''); setSearchResults([]); setSearchError(null); }}
                                 className="p-3 text-slate-400 hover:text-slate-600 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
                             >
                                 <span className="material-icons text-lg">close</span>
@@ -241,11 +196,21 @@ export default function NewPaymentPage() {
                         )}
                         <button
                             onClick={handleSearch}
-                            className="px-6 py-3 bg-primary text-white rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-sm"
+                            disabled={isSearching}
+                            className="px-6 py-3 bg-primary text-white rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-60 flex items-center gap-2"
                         >
-                            Search
+                            {isSearching && <span className="material-icons text-base animate-spin">progress_activity</span>}
+                            {isSearching ? 'Searching...' : 'Search'}
                         </button>
                     </div>
+
+                    {/* Search Error */}
+                    {searchError && (
+                        <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium flex items-center gap-2">
+                            <span className="material-icons text-base">error_outline</span>
+                            {searchError}
+                        </div>
+                    )}
 
                     {/* Search Tips */}
                     <div className="mt-4 bg-blue-50 border border-blue-100 rounded-xl p-4 flex items-start gap-3">
@@ -271,7 +236,7 @@ export default function NewPaymentPage() {
                             </h2>
                         </div>
                         <div className="divide-y divide-slate-50">
-                            {searchResults.map(bill => (
+                            {searchResults.map((bill: any) => (
                                 <div key={bill.id} className="p-6 hover:bg-slate-50/50 transition-colors">
                                     <div className="flex items-start justify-between gap-4">
                                         <div className="flex-1">
@@ -281,8 +246,10 @@ export default function NewPaymentPage() {
                                                     <span className="material-icons text-blue-600">person</span>
                                                 </div>
                                                 <div>
-                                                    <h3 className="font-bold text-slate-800">{bill.patient.name}</h3>
-                                                    <p className="text-sm text-slate-500">{bill.patient.id} • {bill.patient.age}Y • {bill.patient.gender} • {bill.patient.phone}</p>
+                                                    <h3 className="font-bold text-slate-800">{bill.patientName}</h3>
+                                                    <p className="text-sm text-slate-500">
+                                                        {bill.patientId} • {bill.patientPhone}
+                                                    </p>
                                                 </div>
                                             </div>
 
@@ -291,7 +258,7 @@ export default function NewPaymentPage() {
                                                 {[
                                                     { label: 'Bill ID', value: bill.billId },
                                                     { label: 'Order ID', value: bill.orderId },
-                                                    { label: 'Bill Date', value: new Date(bill.billDate).toLocaleDateString() },
+                                                    { label: 'Bill Date', value: bill.billDate ? new Date(bill.billDate).toLocaleDateString() : '—' },
                                                 ].map(({ label, value }) => (
                                                     <div key={label}>
                                                         <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">{label}</p>
@@ -300,7 +267,7 @@ export default function NewPaymentPage() {
                                                 ))}
                                                 <div>
                                                     <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Status</p>
-                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold ${PAYMENT_STATUS_COLORS[bill.paymentStatus]}`}>
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold ${PAYMENT_STATUS_COLORS[bill.paymentStatus] ?? ''}`}>
                                                         {bill.paymentStatus}
                                                     </span>
                                                 </div>
@@ -344,7 +311,7 @@ export default function NewPaymentPage() {
                 )}
 
                 {/* No Results */}
-                {searchQuery && searchResults.length === 0 && (
+                {!isSearching && searchQuery && searchResults.length === 0 && !searchError && (
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-12 text-center">
                         <span className="material-icons text-5xl text-slate-300 mb-3">search_off</span>
                         <h3 className="text-lg font-bold text-slate-700 mb-1">No bills found</h3>
@@ -359,12 +326,20 @@ export default function NewPaymentPage() {
     // STEP 2: PAYMENT FORM
     // =========================================================================
     if (currentStep === 'payment' && selectedBill) {
+        // Normalise patient info — API returns flat fields, not nested patient object
+        const patient = {
+            name: selectedBill.patientName ?? selectedBill.patient?.name ?? '—',
+            id: selectedBill.patientId ?? selectedBill.patient?.id ?? '—',
+            phone: selectedBill.patientPhone ?? selectedBill.patient?.phone ?? '—',
+            age: selectedBill.patientAge ?? selectedBill.patient?.age ?? '—',
+            gender: selectedBill.patientGender ?? selectedBill.patient?.gender ?? '—',
+        };
+
         return (
             <div>
-                {/* Header */}
                 <div className="flex items-center justify-between mb-6">
                     <button
-                        onClick={() => { setCurrentStep('search'); setSelectedBill(null); }}
+                        onClick={() => { setCurrentStep('search'); setSelectedBill(null); setSubmitError(null); }}
                         className="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-primary transition-colors"
                     >
                         <span className="material-icons text-lg">arrow_back</span>
@@ -374,7 +349,7 @@ export default function NewPaymentPage() {
 
                 <div className="mb-6">
                     <h1 className="text-2xl font-bold text-slate-800">Record Payment</h1>
-                    <p className="text-sm text-slate-500 mt-1">Recording payment for <strong>{selectedBill.patient.name}</strong></p>
+                    <p className="text-sm text-slate-500 mt-1">Recording payment for <strong>{patient.name}</strong></p>
                 </div>
 
                 {/* Step Indicator */}
@@ -403,10 +378,10 @@ export default function NewPaymentPage() {
                             </h3>
                             <div className="space-y-3 text-sm">
                                 {[
-                                    { label: 'Name', value: selectedBill.patient.name },
-                                    { label: 'Patient ID', value: selectedBill.patient.id },
-                                    { label: 'Age / Gender', value: `${selectedBill.patient.age}Y / ${selectedBill.patient.gender}` },
-                                    { label: 'Phone', value: selectedBill.patient.phone },
+                                    { label: 'Name', value: patient.name },
+                                    { label: 'Patient ID', value: patient.id },
+                                    { label: 'Age / Gender', value: `${patient.age}Y / ${patient.gender}` },
+                                    { label: 'Phone', value: patient.phone },
                                 ].map(({ label, value }) => (
                                     <div key={label}>
                                         <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">{label}</p>
@@ -433,7 +408,7 @@ export default function NewPaymentPage() {
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-slate-500">Bill Date:</span>
-                                    <span className="font-semibold text-slate-700">{formatDateTime(selectedBill.billDate)}</span>
+                                    <span className="font-semibold text-slate-700">{selectedBill.billDate ? formatDateTime(selectedBill.billDate) : '—'}</span>
                                 </div>
                                 <div className="border-t border-slate-100 pt-2 mt-2 space-y-2">
                                     <div className="flex justify-between">
@@ -471,13 +446,13 @@ export default function NewPaymentPage() {
                                 Tests Ordered
                             </h3>
                             <div className="space-y-2">
-                                {selectedBill.tests.map((test, idx) => (
+                                {(selectedBill.tests ?? []).map((test: any, idx: number) => (
                                     <div key={idx} className="flex justify-between items-start text-sm pb-2 border-b border-slate-50 last:border-0">
                                         <div>
-                                            <p className="font-medium text-slate-700">{test.name}</p>
-                                            <p className="text-xs text-slate-400">{test.code}</p>
+                                            <p className="font-medium text-slate-700">{test.testName ?? test.name}</p>
+                                            <p className="text-xs text-slate-400">{test.testCode ?? test.code}</p>
                                         </div>
-                                        <span className="font-semibold text-slate-700">{formatCurrency(test.price)}</span>
+                                        <span className="font-semibold text-slate-700">{formatCurrency(test.price ?? 0)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -516,7 +491,7 @@ export default function NewPaymentPage() {
                                         Payment Method <span className="text-red-500">*</span>
                                     </label>
                                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                        {PAYMENT_METHODS.map(method => (
+                                        {PAYMENT_METHODS.map((method: any) => (
                                             <button
                                                 key={method.value}
                                                 type="button"
@@ -529,25 +504,61 @@ export default function NewPaymentPage() {
                                     </div>
                                 </div>
 
-                                {/* Bank Receipt — conditional */}
+                                {/* Bank Transfer fields */}
                                 {formData.method === 'BANK_TRANSFER' && (
+                                    <>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                                Bank Reference No <span className="text-red-500">*</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={formData.bankReferenceNo}
+                                                onChange={e => setFormData(prev => ({ ...prev, bankReferenceNo: e.target.value }))}
+                                                className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                                placeholder="e.g., TRF-2024-001234"
+                                                required
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Bank Name</label>
+                                            <input
+                                                type="text"
+                                                value={formData.bankName}
+                                                onChange={e => setFormData(prev => ({ ...prev, bankName: e.target.value }))}
+                                                className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                                placeholder="e.g., Bank of Ceylon"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Bank Receipt</label>
+                                            <input
+                                                type="file"
+                                                accept="image/*,.pdf"
+                                                onChange={e => setFormData(prev => ({ ...prev, bankReceipt: e.target.files?.[0] || null }))}
+                                                className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+                                            />
+                                            {formData.bankReceipt && (
+                                                <p className="mt-2 text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                                                    <span className="material-icons text-sm">check_circle</span>
+                                                    {formData.bankReceipt.name}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Insurance fields */}
+                                {formData.method === 'INSURANCE' && (
                                     <div>
-                                        <label className="block text-sm font-semibold text-slate-700 mb-2">
-                                            Bank Receipt <span className="text-red-500">*</span>
-                                        </label>
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2">Insurance Claim No</label>
                                         <input
-                                            type="file"
-                                            accept="image/*,.pdf"
-                                            onChange={e => setFormData(prev => ({ ...prev, bankReceipt: e.target.files?.[0] || null }))}
-                                            className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-                                            required
+                                            type="text"
+                                            value={formData.insuranceClaimNo}
+                                            onChange={e => setFormData(prev => ({ ...prev, insuranceClaimNo: e.target.value }))}
+                                            className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                            placeholder="e.g., CLM-2024-001234"
                                         />
-                                        {formData.bankReceipt && (
-                                            <p className="mt-2 text-xs text-emerald-600 font-semibold flex items-center gap-1">
-                                                <span className="material-icons text-sm">check_circle</span>
-                                                {formData.bankReceipt.name}
-                                            </p>
-                                        )}
                                     </div>
                                 )}
 
@@ -559,6 +570,7 @@ export default function NewPaymentPage() {
                                         value={formData.receivedBy}
                                         onChange={e => setFormData(prev => ({ ...prev, receivedBy: e.target.value }))}
                                         className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                        placeholder="Staff name"
                                     />
                                 </div>
 
@@ -585,7 +597,7 @@ export default function NewPaymentPage() {
                                             </div>
                                             <div className="flex justify-between">
                                                 <span className="text-slate-500">Method:</span>
-                                                <span className="font-semibold text-slate-700">{PAYMENT_METHODS.find(m => m.value === formData.method)?.label}</span>
+                                                <span className="font-semibold text-slate-700">{PAYMENT_METHODS.find((m: any) => m.value === formData.method)?.label}</span>
                                             </div>
                                             <div className="flex justify-between">
                                                 <span className="text-slate-500">Remaining after payment:</span>
@@ -594,6 +606,14 @@ export default function NewPaymentPage() {
                                                 </span>
                                             </div>
                                         </div>
+                                    </div>
+                                )}
+
+                                {/* Submit error */}
+                                {submitError && (
+                                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium flex items-center gap-2">
+                                        <span className="material-icons text-base">error_outline</span>
+                                        {submitError}
                                     </div>
                                 )}
 
@@ -606,7 +626,7 @@ export default function NewPaymentPage() {
                                     >
                                         {isSubmitting ? (
                                             <>
-                                                <span className="material-icons text-lg animate-spin">refresh</span>
+                                                <span className="material-icons text-lg animate-spin">progress_activity</span>
                                                 Processing...
                                             </>
                                         ) : (
@@ -618,7 +638,7 @@ export default function NewPaymentPage() {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => { setCurrentStep('search'); setSelectedBill(null); }}
+                                        onClick={() => { setCurrentStep('search'); setSelectedBill(null); setSubmitError(null); }}
                                         className="px-6 py-3.5 bg-white text-slate-600 border border-slate-200 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-colors"
                                     >
                                         Cancel
@@ -635,6 +655,11 @@ export default function NewPaymentPage() {
     // =========================================================================
     // STEP 3: SUCCESS
     // =========================================================================
+    const patient = {
+        name: selectedBill?.patientName ?? selectedBill?.patient?.name ?? '—',
+        id: selectedBill?.patientId ?? selectedBill?.patient?.id ?? '—',
+    };
+
     return (
         <div>
             <style>{`
@@ -652,7 +677,7 @@ export default function NewPaymentPage() {
                 </div>
                 <h1 className="text-2xl font-bold">Payment Recorded Successfully!</h1>
                 <p className="text-emerald-100 mt-2 text-sm">
-                    {formatCurrency(parseFloat(formData.amount))} has been recorded for {selectedBill?.patient.name}
+                    {formatCurrency(parseFloat(formData.amount))} has been recorded for {patient.name}
                 </p>
             </div>
 
@@ -667,12 +692,12 @@ export default function NewPaymentPage() {
                         {[
                             { label: 'Receipt No', value: receiptId },
                             { label: 'Transaction ID', value: transactionId },
-                            { label: 'Patient', value: selectedBill?.patient.name },
-                            { label: 'Patient ID', value: selectedBill?.patient.id },
+                            { label: 'Patient', value: patient.name },
+                            { label: 'Patient ID', value: patient.id },
                             { label: 'Bill ID', value: selectedBill?.billId },
                             { label: 'Order ID', value: selectedBill?.orderId },
-                            { label: 'Payment Method', value: PAYMENT_METHODS.find(m => m.value === formData.method)?.label },
-                            { label: 'Received By', value: formData.receivedBy },
+                            { label: 'Payment Method', value: PAYMENT_METHODS.find((m: any) => m.value === formData.method)?.label },
+                            { label: 'Received By', value: formData.receivedBy || '—' },
                         ].map(({ label, value }) => (
                             <div key={label}>
                                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{label}</p>

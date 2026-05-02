@@ -1,17 +1,68 @@
 'use client';
 
-import { useState } from 'react';
-import { MOCK_LABELS } from '@/constants/sample-lifecycle';
+import { useEffect, useMemo, useState } from 'react';
+import { getCollectionHistory, printSampleLabel } from '@/lib/api';
+import { TUBE_COLOR_MAP } from '@/constants/sample-lifecycle';
+import type { LabelItem } from '@/types/sample-lifecycle';
+
+type LabelRow = LabelItem & {
+    sampleUuid: string;
+};
 
 export default function LabelReprintPage() {
     const [searchQuery, setSearchQuery] = useState('');
+    const [labels, setLabels] = useState<LabelRow[]>([]);
+    const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
 
-    const filtered = MOCK_LABELS.filter((l) => {
+    useEffect(() => {
+        const loadLabels = async () => {
+            try {
+                const data = await getCollectionHistory(0, 100);
+                const rows: LabelRow[] = (data?.content ?? data ?? []).map((item: any) => {
+                    const tubeTypeCode = item?.tubeType ?? item?.tubeTypes?.[0] ?? 'OTHER';
+                    return {
+                        id: String(item?.id ?? item?.sampleId ?? ''),
+                        sampleUuid: String(item?.id ?? ''),
+                        sampleId: item?.sampleId ?? '-',
+                        patientName: item?.patientName ?? '-',
+                        pid: item?.pid ?? '-',
+                        testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
+                        tubeType: String(tubeTypeCode).replace(/_/g, ' '),
+                        tubeColor: TUBE_COLOR_MAP[String(tubeTypeCode)] ?? TUBE_COLOR_MAP.OTHER,
+                        collectedAt: item?.collectedAt
+                            ? new Date(item.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                            : '-',
+                        printCount: Number(item?.printCount ?? 0),
+                    };
+                });
+                setLabels(rows);
+            } catch (error) {
+                console.error('Failed to load label list:', error);
+                alert('Failed to load labels. Please try again.');
+                setLabels([]);
+            }
+        };
+
+        loadLabels();
+    }, []);
+
+    const filtered = useMemo(() => labels.filter((l) => {
         const q = searchQuery.toLowerCase();
         return !q || l.sampleId.toLowerCase().includes(q) || l.patientName.toLowerCase().includes(q) || l.pid.toLowerCase().includes(q);
-    });
+    }), [labels, searchQuery]);
 
-    const handlePrint = (sampleId: string) => alert(`Printing label for ${sampleId}...`);
+    const handlePrint = async (sampleUuid: string) => {
+        try {
+            setLoadingSampleId(sampleUuid);
+            await printSampleLabel(sampleUuid);
+            alert('Label sent to printer successfully');
+        } catch (error) {
+            console.error('Failed to print label:', error);
+            alert('Failed to print label. Please try again.');
+        } finally {
+            setLoadingSampleId(null);
+        }
+    };
 
     return (
         <div>
@@ -68,8 +119,9 @@ export default function LabelReprintPage() {
                                 <span>Collected: {label.collectedAt}</span>
                                 <span className="ml-3">Printed: {label.printCount}×</span>
                             </div>
-                            <button onClick={() => handlePrint(label.sampleId)} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors">
-                                <span className="material-icons text-sm">print</span>Reprint
+                            <button disabled={loadingSampleId === label.sampleUuid} onClick={() => handlePrint(label.sampleUuid)} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                                <span className="material-icons text-sm">{loadingSampleId === label.sampleUuid ? 'hourglass_top' : 'print'}</span>
+                                {loadingSampleId === label.sampleUuid ? 'Printing...' : 'Reprint Label'}
                             </button>
                         </div>
                     </div>

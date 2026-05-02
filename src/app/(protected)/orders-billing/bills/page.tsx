@@ -1,86 +1,80 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Bill } from '@/types/orders-billing';
 import { formatCurrency, PAYMENT_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
+import { getOrdersBillingStats } from '@/lib/api';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockBills: Bill[] = [
-    {
-        id: '1', billId: 'INV-2023-004521', orderId: 'ORD-55429',
-        patientId: 'DH-88291', patientName: 'Anura Kumara Jayantha',
-        patientPhone: '+94 77 123 4567', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [], subtotal: 4725, serviceCharge: 0, discount: 0, totalAmount: 4725,
-        paidAmount: 2000, outstandingAmount: 2725, paymentStatus: 'PARTIAL', payments: [],
-    },
-    {
-        id: '2', billId: 'INV-2023-004520', orderId: 'ORD-55428',
-        patientId: 'DH-88302', patientName: 'Nilmini Perera',
-        patientPhone: '+94 77 987 6543', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [], subtotal: 12400, serviceCharge: 0, discount: 0, totalAmount: 12400,
-        paidAmount: 12400, outstandingAmount: 0, paymentStatus: 'PAID', payments: [],
-    },
-    {
-        id: '3', billId: 'INV-2023-004519', orderId: 'ORD-55425',
-        patientId: 'DH-88411', patientName: 'Maithripala S.',
-        patientPhone: '+94 76 345 6789', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [], subtotal: 8500, serviceCharge: 425, discount: 0, totalAmount: 8925,
-        paidAmount: 0, outstandingAmount: 8925, paymentStatus: 'OVERDUE', payments: [],
-    },
-    {
-        id: '4', billId: 'INV-2023-004518', orderId: 'ORD-55422',
-        patientId: 'DH-77102', patientName: 'Kamala Perera',
-        patientPhone: '+94 71 234 5678', orderDate: '2023-10-24', billDate: '2023-10-24',
-        tests: [], subtotal: 3200, serviceCharge: 0, discount: 0, totalAmount: 3200,
-        paidAmount: 3200, outstandingAmount: 0, paymentStatus: 'PAID', payments: [],
-    },
-    {
-        id: '5', billId: 'INV-2023-004517', orderId: 'ORD-55420',
-        patientId: 'DH-88399', patientName: 'Kamal Bandara',
-        patientPhone: '+94 70 567 8901', orderDate: '2023-10-23', billDate: '2023-10-23',
-        tests: [], subtotal: 5100, serviceCharge: 255, discount: 0, totalAmount: 5355,
-        paidAmount: 0, outstandingAmount: 5355, paymentStatus: 'OVERDUE', payments: [],
-    },
-    {
-        id: '6', billId: 'INV-2023-004516', orderId: 'ORD-55418',
-        patientId: 'DH-65234', patientName: 'Rohan Fernando',
-        patientPhone: '+94 76 678 9012', orderDate: '2023-10-22', billDate: '2023-10-22',
-        tests: [], subtotal: 6200, serviceCharge: 310, discount: 0, totalAmount: 6510,
-        paidAmount: 6510, outstandingAmount: 0, paymentStatus: 'PAID', payments: [],
-    },
-    {
-        id: '7', billId: 'INV-2023-004515', orderId: 'ORD-55415',
-        patientId: 'DH-88275', patientName: 'Sandya Fernando',
-        patientPhone: '+94 76 789 0123', orderDate: '2023-10-22', billDate: '2023-10-22',
-        tests: [], subtotal: 2800, serviceCharge: 140, discount: 0, totalAmount: 2940,
-        paidAmount: 1500, outstandingAmount: 1440, paymentStatus: 'PARTIAL', payments: [],
-    },
-    {
-        id: '8', billId: 'INV-2023-004514', orderId: 'ORD-55412',
-        patientId: 'DH-54112', patientName: 'Nimal Silva',
-        patientPhone: '+94 70 456 7890', orderDate: '2023-10-21', billDate: '2023-10-21',
-        tests: [], subtotal: 3600, serviceCharge: 180, discount: 0, totalAmount: 3780,
-        paidAmount: 3780, outstandingAmount: 0, paymentStatus: 'PAID', payments: [],
-    },
-];
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type PaymentFilter = 'ALL' | 'PAID' | 'PARTIAL' | 'OVERDUE';
 const PAGE_SIZE = 4;
 
+// ─── Page Component ───────────────────────────────────────────────────────────
+
 export default function BillsPaymentsPage() {
     const router = useRouter();
+
+    // ── Data State ─────────────────────────────────────────────────────────────
+    const [bills, setBills] = useState<Bill[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    // ── Stats State ────────────────────────────────────────────────────────────
+    const [stats, setStats] = useState<any>(null);
+    const [statsLoading, setStatsLoading] = useState(true);
+
+    // ── Filter State ───────────────────────────────────────────────────────────
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<PaymentFilter>('ALL');
     const [currentPage, setCurrentPage] = useState(1);
-
-    // Date range filter state
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [appliedDateFrom, setAppliedDateFrom] = useState('');
     const [appliedDateTo, setAppliedDateTo] = useState('');
 
+    // ── Fetch Bills ────────────────────────────────────────────────────────────
+    useEffect(() => {
+        const fetchBills = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+                // NOTE: If a dedicated getBills() endpoint is added to api.ts, replace this call.
+                // Currently importing dynamically to avoid breaking if not yet exported.
+                const api = await import('@/lib/api');
+                const res = await (api as any).getBills
+                    ? (api as any).getBills()
+                    : Promise.resolve({ data: { content: [] } });
+                const content = res?.data?.content ?? res?.data ?? [];
+                setBills(Array.isArray(content) ? content : []);
+            } catch (err: any) {
+                setError(err?.message || 'Failed to load bills.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchBills();
+    }, []);
+
+    // ── Fetch Stats ────────────────────────────────────────────────────────────
+    useEffect(() => {
+        const fetchStats = async () => {
+            try {
+                setStatsLoading(true);
+                const data = await getOrdersBillingStats(); // already unwrapped
+                setStats(data);
+            } catch {
+                // non-critical, fail silently
+            } finally {
+                setStatsLoading(false);
+            }
+        };
+        fetchStats();
+    }, []);
+
+    // ── Date Filter Handlers ───────────────────────────────────────────────────
     const handleApplyDateFilter = () => {
         setAppliedDateFrom(dateFrom);
         setAppliedDateTo(dateTo);
@@ -95,30 +89,63 @@ export default function BillsPaymentsPage() {
         setCurrentPage(1);
     };
 
-    // Stats (always from full dataset)
-    const totalBilled = mockBills.reduce((s, b) => s + b.totalAmount, 0);
-    const totalCollected = mockBills.reduce((s, b) => s + b.paidAmount, 0);
-    const totalOutstanding = mockBills.reduce((s, b) => s + b.outstandingAmount, 0);
-    const overdueCount = mockBills.filter(b => b.paymentStatus === 'OVERDUE').length;
-
-    // Filter (including date range)
+    // ── Client-side Filtering ──────────────────────────────────────────────────
     const filtered = useMemo(() => {
-        return mockBills.filter((b) => {
+        return bills.filter((b) => {
             const q = searchQuery.toLowerCase();
-            const matchesSearch = !q || b.billId.toLowerCase().includes(q) || b.patientName.toLowerCase().includes(q) || b.patientId.toLowerCase().includes(q);
+            const matchesSearch =
+                !q ||
+                b.billId?.toLowerCase().includes(q) ||
+                b.patientName?.toLowerCase().includes(q) ||
+                b.patientId?.toLowerCase().includes(q);
             const matchesStatus = statusFilter === 'ALL' || b.paymentStatus === statusFilter;
             const billDate = new Date(b.billDate);
             const matchesFrom = !appliedDateFrom || billDate >= new Date(appliedDateFrom);
             const matchesTo = !appliedDateTo || billDate <= new Date(appliedDateTo);
             return matchesSearch && matchesStatus && matchesFrom && matchesTo;
         });
-    }, [searchQuery, statusFilter, appliedDateFrom, appliedDateTo]);
+    }, [bills, searchQuery, statusFilter, appliedDateFrom, appliedDateTo]);
 
+    // ── Derived Stats (fallback to computed from bills if API stats unavailable) ─
+    const totalBilled = stats?.totalBilled ?? bills.reduce((s, b) => s + (b.totalAmount ?? 0), 0);
+    const totalCollected = stats?.totalCollected ?? bills.reduce((s, b) => s + (b.paidAmount ?? 0), 0);
+    const totalOutstanding = stats?.totalOutstanding ?? bills.reduce((s, b) => s + (b.outstandingAmount ?? 0), 0);
+    const overdueCount = stats?.overduePayments ?? bills.filter(b => b.paymentStatus === 'OVERDUE').length;
+
+    // ── Pagination ─────────────────────────────────────────────────────────────
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     const handleSearch = (v: string) => { setSearchQuery(v); setCurrentPage(1); };
     const handleStatus = (v: PaymentFilter) => { setStatusFilter(v); setCurrentPage(1); };
+
+    // ── Loading State ──────────────────────────────────────────────────────────
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-slate-300 animate-spin">progress_activity</span>
+                <p className="text-sm text-slate-400 font-medium">Loading bills...</p>
+            </div>
+        );
+    }
+
+    // ── Error State ────────────────────────────────────────────────────────────
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+                <span className="material-icons text-5xl text-red-300">error_outline</span>
+                <h2 className="text-xl font-bold text-slate-700">Failed to Load Bills</h2>
+                <p className="text-sm text-red-400">{error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-primary border border-primary/30 rounded-xl hover:bg-primary/5 transition-colors"
+                >
+                    <span className="material-icons text-base">refresh</span>
+                    Try Again
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div>
@@ -152,28 +179,36 @@ export default function BillsPaymentsPage() {
                     <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-blue-600">receipt_long</span>
                     </div>
-                    <p className="text-2xl font-bold text-slate-800">{formatCurrency(totalBilled)}</p>
+                    <p className="text-2xl font-bold text-slate-800">
+                        {statsLoading ? <span className="text-slate-300 animate-pulse">—</span> : formatCurrency(totalBilled)}
+                    </p>
                     <p className="text-xs text-slate-500">Total Billed</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-emerald-600">account_balance_wallet</span>
                     </div>
-                    <p className="text-2xl font-bold text-slate-800">{formatCurrency(totalCollected)}</p>
+                    <p className="text-2xl font-bold text-slate-800">
+                        {statsLoading ? <span className="text-slate-300 animate-pulse">—</span> : formatCurrency(totalCollected)}
+                    </p>
                     <p className="text-xs text-slate-500">Total Collected</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-amber-600">pending_actions</span>
                     </div>
-                    <p className="text-2xl font-bold text-slate-800">{formatCurrency(totalOutstanding)}</p>
+                    <p className="text-2xl font-bold text-slate-800">
+                        {statsLoading ? <span className="text-slate-300 animate-pulse">—</span> : formatCurrency(totalOutstanding)}
+                    </p>
                     <p className="text-xs text-slate-500">Outstanding</p>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center mb-2">
                         <span className="material-icons text-red-600">warning</span>
                     </div>
-                    <p className="text-2xl font-bold text-slate-800">{overdueCount}</p>
+                    <p className="text-2xl font-bold text-slate-800">
+                        {statsLoading ? <span className="text-slate-300 animate-pulse">—</span> : overdueCount}
+                    </p>
                     <p className="text-xs text-slate-500">Overdue Bills</p>
                 </div>
             </div>
@@ -246,7 +281,6 @@ export default function BillsPaymentsPage() {
                                 </button>
                             )}
                         </div>
-                        {/* Active filter indicator */}
                         {(appliedDateFrom || appliedDateTo) && (
                             <span className="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-lg flex-shrink-0">
                                 {appliedDateFrom && appliedDateTo
@@ -279,7 +313,11 @@ export default function BillsPaymentsPage() {
                         <tbody>
                             {paginated.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-12 text-slate-400">No bills found matching your search.</td>
+                                    <td colSpan={8} className="text-center py-12 text-slate-400">
+                                        {bills.length === 0
+                                            ? 'No bills available.'
+                                            : 'No bills found matching your search.'}
+                                    </td>
                                 </tr>
                             ) : (
                                 paginated.map((bill) => (
@@ -330,15 +368,32 @@ export default function BillsPaymentsPage() {
 
             {/* Pagination */}
             <div className="flex items-center justify-between text-sm text-slate-500">
-                <p>Showing {filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}</p>
+                <p>
+                    Showing {filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to{' '}
+                    {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
+                </p>
                 <div className="flex items-center gap-2">
-                    <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="flex items-center gap-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                    <button
+                        disabled={currentPage === 1}
+                        onClick={() => setCurrentPage(p => p - 1)}
+                        className="flex items-center gap-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
                         <span className="material-icons text-base">chevron_left</span>Previous
                     </button>
                     {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                        <button key={page} onClick={() => setCurrentPage(page)} className={`w-8 h-8 rounded-lg text-sm font-bold transition-colors ${currentPage === page ? 'bg-primary text-white shadow-sm' : 'border border-slate-200 hover:bg-slate-50 text-slate-600'}`}>{page}</button>
+                        <button
+                            key={page}
+                            onClick={() => setCurrentPage(page)}
+                            className={`w-8 h-8 rounded-lg text-sm font-bold transition-colors ${currentPage === page ? 'bg-primary text-white shadow-sm' : 'border border-slate-200 hover:bg-slate-50 text-slate-600'}`}
+                        >
+                            {page}
+                        </button>
                     ))}
-                    <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(p => p + 1)} className="flex items-center gap-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                    <button
+                        disabled={currentPage === totalPages}
+                        onClick={() => setCurrentPage(p => p + 1)}
+                        className="flex items-center gap-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
                         Next<span className="material-icons text-base">chevron_right</span>
                     </button>
                 </div>
