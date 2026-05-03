@@ -39,6 +39,8 @@ export interface TestOrder {
     serviceCharge: number;
     discount: number;
     totalAmount: number;
+    createdBy?: string;
+    paymentStatus?: PaymentStatus;
 }
 
 export interface OrderTest {
@@ -49,7 +51,7 @@ export interface OrderTest {
     price: number;
 }
 
-export type OrderStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+export type OrderStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'SAMPLE_COLLECTED' | 'REJECTED';
 
 // ── Billing ────────────────────────────────────────────────────────────────
 export interface Bill {
@@ -80,7 +82,7 @@ export interface BillLineItem {
     totalPrice: number;
 }
 
-export type PaymentStatus = 'PAID' | 'PARTIAL' | 'OVERDUE';
+export type PaymentStatus = 'PAID' | 'PENDING';
 
 export interface Payment {
     id: string;

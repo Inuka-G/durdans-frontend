@@ -3,7 +3,7 @@
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TestOrder } from '@/types/orders-billing';
-import { formatCurrency, ORDER_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
+import { formatCurrency, ORDER_STATUS_COLORS, PAYMENT_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
 import { getOrderById, cancelOrder } from '@/lib/api';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
@@ -97,7 +97,11 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
         );
     }
 
-    const canCancel = order.status === 'PENDING' && !isCancelled;
+    const canCancel = order.status === 'PENDING' && order.paymentStatus !== 'PAID' && !isCancelled;
+
+    const subtotal = (order.tests ?? []).reduce((sum, test) => sum + (test.price ?? 0), 0);
+    const serviceCharge = subtotal * 0.05;
+    const totalAmount = subtotal + serviceCharge;
 
     return (
         <div>
@@ -163,9 +167,6 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                         <p className="text-white/60 text-xs font-bold uppercase tracking-widest mb-1">Laboratory Order</p>
                         <h1 className="text-3xl font-bold">{order.orderId}</h1>
                     </div>
-                    <span className={`inline-flex items-center px-4 py-1.5 rounded-xl text-sm font-bold ${isCancelled ? 'bg-slate-200 text-slate-700' : 'bg-white/20 text-white border border-white/30'}`}>
-                        {isCancelled ? 'VOIDED' : order.status.replace('_', ' ')}
-                    </span>
                 </div>
 
                 <div className="p-8">
@@ -192,7 +193,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                     )}
 
                     {/* Patient Info Grid */}
-                    <div className={`grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 bg-slate-50/60 p-6 rounded-2xl border border-slate-100 transition-opacity ${isCancelled ? 'opacity-50' : ''}`}>
+                    <div className={`grid grid-cols-1 md:grid-cols-5 gap-6 mb-8 bg-slate-50/60 p-6 rounded-2xl border border-slate-100 transition-opacity ${isCancelled ? 'opacity-50' : ''}`}>
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
                                 <span className="material-icons text-blue-600">person</span>
@@ -221,14 +222,42 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                                 <p className="font-bold text-slate-800">{formatDate(order.orderDate)}</p>
                             </div>
                         </div>
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
+                                <span className="material-icons text-emerald-600">schedule</span>
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Order Time</p>
+                                <p className="font-bold text-slate-800">
+                                    {order.orderDate ? new Date(order.orderDate).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' }) : 'N/A'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-pink-100 flex items-center justify-center">
+                                <span className="material-icons text-pink-600">support_agent</span>
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Created By</p>
+                                <p className="font-bold text-slate-800">{order.createdBy || 'System'}</p>
+                            </div>
+                        </div>
                     </div>
 
-                    {/* Status */}
-                    <div className={`mb-6 ${isCancelled ? 'opacity-40' : ''}`}>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Order Status</p>
-                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-bold ${ORDER_STATUS_COLORS[order.status]}`}>
-                            {order.status.replace('_', ' ')}
-                        </span>
+                    {/* Status Section */}
+                    <div className={`flex flex-wrap gap-8 mb-8 ${isCancelled ? 'opacity-40' : ''}`}>
+                        <div>
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Order Status</p>
+                            <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-bold ${ORDER_STATUS_COLORS[order.status]}`}>
+                                {order.status.replace('_', ' ')}
+                            </span>
+                        </div>
+                        <div>
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Payment Status</p>
+                            <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-bold ${PAYMENT_STATUS_COLORS[order.paymentStatus || 'PENDING']}`}>
+                                {order.paymentStatus === 'PAID' ? 'PAID' : 'NOT PAID'}
+                            </span>
+                        </div>
                     </div>
 
                     {/* Ordered Tests Table */}
@@ -260,15 +289,15 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                                 <tfoot className="bg-slate-50 border-t border-slate-100">
                                     <tr>
                                         <td colSpan={3} className="px-4 py-3 text-right text-xs font-bold text-slate-400 uppercase tracking-wider">Subtotal</td>
-                                        <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurrency(order.subtotal)}</td>
+                                        <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurrency(subtotal)}</td>
                                     </tr>
                                     <tr>
                                         <td colSpan={3} className="px-4 py-3 text-right text-xs font-bold text-slate-400 uppercase tracking-wider">Service Charge (5%)</td>
-                                        <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurrency(order.serviceCharge)}</td>
+                                        <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurrency(serviceCharge)}</td>
                                     </tr>
                                     <tr className="bg-primary/5">
                                         <td colSpan={3} className="px-4 py-4 text-right text-xs font-black text-primary uppercase tracking-wider">Total Amount</td>
-                                        <td className="px-4 py-4 text-right text-lg font-black text-primary">{formatCurrency(order.totalAmount)}</td>
+                                        <td className="px-4 py-4 text-right text-lg font-black text-primary">{formatCurrency(totalAmount)}</td>
                                     </tr>
                                 </tfoot>
                             </table>

@@ -245,6 +245,11 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
     return response.data as AuditLogPage;
 };
 
+/** Records revenue report page view or export; performedBy is set server-side from the auth context. */
+export const logRevenueReportAccess = async (payload: { event: 'VIEW' | 'EXPORT'; detail?: string }) => {
+    await axiosInstance.post('/api/v1/audit-logs/revenue-report-access', payload);
+};
+
 // ============ LAB TESTS ============
 export const getLabTests = async () => {
     const response = await axiosInstance.get('/api/v1/tests');
@@ -256,6 +261,7 @@ export const createOrder = async (data: {
     patientId: string;
     testIds: string[];
     priority: 'STAT' | 'URGENT' | 'NORMAL';
+    testPriorities?: Record<string, 'STAT' | 'URGENT' | 'NORMAL'>;
     referringDoctor?: string;
     referringDepartment?: string;
     remarks?: string;
@@ -305,6 +311,7 @@ export const processPayment = async (billId: string, data: {
     bankReferenceNo?: string;
     bankName?: string;
     insuranceClaimNo?: string;
+    notes?: string;
 }) => {
     const response = await axiosInstance.post(`/api/v1/billing/bills/${billId}/payments`, data);
     return response.data.data;

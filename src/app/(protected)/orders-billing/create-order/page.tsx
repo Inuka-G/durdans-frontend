@@ -6,6 +6,9 @@ import type { OrderPatient, LabTest } from '@/types/orders-billing';
 import { formatCurrency, calculateServiceCharge, calculateTotal } from '@/constants/orders-billing';
 import { getPatients, getLabTests, createOrder } from '@/lib/api';
 
+type Priority = 'NORMAL' | 'URGENT' | 'STAT';
+type SelectedLabTest = LabTest & { priority: Priority };
+
 // ─── Page Component ───────────────────────────────────────────────────────────
 
 export default function CreateTestOrderPage() {
@@ -20,7 +23,7 @@ export default function CreateTestOrderPage() {
 
     // ── Test State ─────────────────────────────────────────────────────────────
     const [allTests, setAllTests] = useState<LabTest[]>([]);
-    const [selectedTests, setSelectedTests] = useState<LabTest[]>([]);
+    const [selectedTests, setSelectedTests] = useState<SelectedLabTest[]>([]);
     const [testSearchQuery, setTestSearchQuery] = useState('');
     const [testsLoading, setTestsLoading] = useState(true);
     const [testsError, setTestsError] = useState<string | null>(null);
@@ -30,7 +33,7 @@ export default function CreateTestOrderPage() {
     const [submitError, setSubmitError] = useState<string | null>(null);
 
     // ── Priority & Extras ──────────────────────────────────────────────────────
-    const [priority, setPriority] = useState<'NORMAL' | 'URGENT' | 'STAT'>('NORMAL');
+    const priority: Priority = 'NORMAL';
     const [referringDoctor, setReferringDoctor] = useState('');
     const [referringDepartment, setReferringDepartment] = useState('');
     const [remarks, setRemarks] = useState('');
@@ -101,8 +104,14 @@ export default function CreateTestOrderPage() {
         const isSelected = selectedTests.some(t => t.id === test.id);
         setSelectedTests(isSelected
             ? selectedTests.filter(t => t.id !== test.id)
-            : [...selectedTests, test]
+            : [...selectedTests, { ...test, priority }]
         );
+    };
+
+    const handleTestPriorityChange = (testId: string, nextPriority: Priority) => {
+        setSelectedTests(tests => tests.map(test =>
+            test.id === testId ? { ...test, priority: nextPriority } : test
+        ));
     };
 
     const filteredTests = allTests.filter(test =>
@@ -118,17 +127,21 @@ export default function CreateTestOrderPage() {
         try {
             setIsSubmitting(true);
             setSubmitError(null);
-            await createOrder({
+            const response = await createOrder({
                 patientId: selectedPatient.id!,
                 testIds: selectedTests.map(t => t.id),
                 priority,
+                testPriorities: Object.fromEntries(selectedTests.map(t => [t.id, t.priority])),
                 referringDoctor: referringDoctor || undefined,
                 referringDepartment: referringDepartment || undefined,
                 remarks: remarks || undefined,
             });
-            router.push('/orders-billing/orders');
+            // Redirect to the new payments page, passing the order ID if available to potentially autofill search
+            const orderId = response?.id || response?.orderId || '';
+            router.push(`/orders-billing/payments/new${orderId ? `?orderId=${orderId}` : ''}`);
         } catch (err: any) {
-            setSubmitError(err?.message || 'Failed to create order. Please try again.');
+            const backendMsg = err?.response?.data?.message;
+            setSubmitError(backendMsg || err?.message || 'Failed to create order. Please try again.');
             setIsSubmitting(false);
         }
     };
@@ -294,13 +307,14 @@ export default function CreateTestOrderPage() {
                                             <th className="py-3 px-4 border-b border-slate-100">Test Code</th>
                                             <th className="py-3 px-4 border-b border-slate-100">Test Name</th>
                                             <th className="py-3 px-4 border-b border-slate-100">Category</th>
+                                            <th className="py-3 px-4 border-b border-slate-100">Priority</th>
                                             <th className="py-3 px-4 border-b border-slate-100 text-right">Price (LKR)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filteredTests.length === 0 ? (
                                             <tr>
-                                                <td colSpan={5} className="text-center py-8 text-slate-400 text-sm">
+                                                <td colSpan={6} className="text-center py-8 text-slate-400 text-sm">
                                                     No tests match your filter.
                                                 </td>
                                             </tr>
@@ -317,6 +331,7 @@ export default function CreateTestOrderPage() {
                                                             <input
                                                                 type="checkbox"
                                                                 checked={isChecked}
+                                                                onClick={(event) => event.stopPropagation()}
                                                                 onChange={() => handleTestToggle(test)}
                                                                 className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/30"
                                                             />
@@ -324,6 +339,22 @@ export default function CreateTestOrderPage() {
                                                         <td className="py-3 px-4 font-semibold text-slate-700">{test.testCode}</td>
                                                         <td className="py-3 px-4 text-slate-700">{test.testName}</td>
                                                         <td className="py-3 px-4 text-slate-500">{test.category}</td>
+                                                        <td className="py-3 px-4">
+                                                            {isChecked ? (
+                                                                <select
+                                                                    value={selectedTests.find(t => t.id === test.id)?.priority ?? priority}
+                                                                    onClick={(event) => event.stopPropagation()}
+                                                                    onChange={(event) => handleTestPriorityChange(test.id, event.target.value as Priority)}
+                                                                    className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                                                >
+                                                                    <option value="NORMAL">Normal</option>
+                                                                    <option value="URGENT">Urgent</option>
+                                                                    <option value="STAT">STAT</option>
+                                                                </select>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-300">Select test</span>
+                                                            )}
+                                                        </td>
                                                         <td className="py-3 px-4 text-right font-semibold text-slate-700">{test.price.toLocaleString()}</td>
                                                     </tr>
                                                 );
@@ -352,7 +383,7 @@ export default function CreateTestOrderPage() {
                                     <div key={test.id} className="flex justify-between items-start">
                                         <div className="flex-1 mr-3">
                                             <p className="font-medium text-slate-700 text-sm">{test.testName}</p>
-                                            <p className="text-xs text-slate-400">{test.testCode}</p>
+                                            <p className="text-xs text-slate-400">{test.testCode} • {test.priority}</p>
                                         </div>
                                         <p className="font-semibold text-slate-700 text-sm">{test.price.toLocaleString()}</p>
                                     </div>
