@@ -19,6 +19,15 @@ export interface LabTest {
     testName: string;
     category: TestCategory;
     price: number;
+    sampleType?: string;
+    tubeType?: string;
+    turnAroundTimeHours?: number;
+    department?: string;
+    requiresFasting?: boolean;
+    parametersCount?: number;
+    analyzer?: string;
+    specimenVolume?: string;
+    source?: string;
 }
 
 export type TestCategory = 'Hematology' | 'Biochemistry' | 'Urinalysis';
@@ -105,9 +114,11 @@ export type PaymentMethod =
 // ── Dashboard Stats ────────────────────────────────────────────────────────
 export interface OrdersBillingStats {
     testOrdersToday: number;
+    pendingPayments?: number;
     overduePayments: number;
     partialPayments: number;
     totalRevenueToday: number;
+    trend?: string;
 }
 
 // ── Tax Invoices ───────────────────────────────────────────────────────────

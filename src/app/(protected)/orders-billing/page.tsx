@@ -58,7 +58,13 @@ export default function OrdersBillingDashboard() {
                 }));
 
                 setOrders(mappedOrders);
-                setStats(statsData || stats);
+                setStats({
+                    testOrdersToday: Number(statsData?.testOrdersToday ?? 0),
+                    overduePayments: Number(statsData?.overduePayments ?? statsData?.pendingPayments ?? 0),
+                    partialPayments: Number(statsData?.partialPayments ?? 0),
+                    totalRevenueToday: Number(statsData?.totalRevenueToday ?? 0),
+                    trend: statsData?.trend ?? '0%',
+                });
 
             } catch (err: any) {
                 console.error('Failed to fetch orders billing data:', err);
@@ -116,7 +122,7 @@ export default function OrdersBillingDashboard() {
                         </div>
                     </div>
                     <p className="text-2xl font-bold text-slate-800">{stats.overduePayments}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">Overdue Payments</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Pending Payments</p>
                 </div>
 
                 {/* Partial Payments */}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { getMltWorklist, type MltWorklistItem } from '@/lib/api';
 import { PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
 
@@ -9,6 +9,7 @@ const PAGE_SIZE = 8;
 
 export default function MLTWorklistPage() {
     const router = useRouter();
+    const pathname = usePathname();
     const [samples, setSamples] = useState<MltWorklistItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export default function MLTWorklistPage() {
 
     useEffect(() => {
         void loadSamples();
-    }, [loadSamples]);
+    }, [loadSamples, pathname]);
 
     const testTypes = useMemo(() => {
         const uniqueTestNames = Array.from(new Set(samples.map((sample) => sample.testName))).sort();

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
 import { collectSample, getPhlebotomyStats, getPhlebotomyWorklist, rejectPhlebotomySample } from '@/lib/api';
 import type { Sample, TubeType } from '@/types/sample-lifecycle';
@@ -40,6 +40,30 @@ type RawWorklistItem = {
     waitTimeMinutes?: number | string;
     waitTime?: number | string;
 };
+const PHLEBOTOMY_STAT_CARDS = {
+    pending: {
+        label: 'Pending Collections',
+        icon: 'assignment',
+        iconClasses: 'bg-blue-100 text-blue-600',
+    },
+    stat: {
+        label: 'STAT Priority',
+        icon: 'emergency',
+        iconClasses: 'bg-red-100 text-red-600',
+        badgeClasses: 'text-red-600 bg-red-50',
+    },
+    urgent: {
+        label: 'Urgent Priority',
+        icon: 'warning',
+        iconClasses: 'bg-orange-100 text-orange-600',
+        badgeClasses: 'text-orange-600 bg-orange-50',
+    },
+    normal: {
+        label: 'Normal Priority',
+        icon: 'schedule',
+        iconClasses: 'bg-emerald-100 text-emerald-600',
+    },
+};
 
 function formatWaitTime(minutes?: number) {
     const totalMinutes = Math.max(0, Math.floor(minutes ?? 0));
@@ -60,6 +84,7 @@ function formatWaitTime(minutes?: number) {
 
 export default function PhlebotomyWorklistPage() {
     const router = useRouter();
+    const pathname = usePathname();
     const [searchQuery, setSearchQuery] = useState('');
     const [priorityFilter, setPriorityFilter] = useState('ALL');
     const [currentPage, setCurrentPage] = useState(1);
@@ -78,7 +103,7 @@ export default function PhlebotomyWorklistPage() {
     const [rejectionNotes, setRejectionNotes] = useState('');
     const [rejectionError, setRejectionError] = useState('');
 
-    const loadWorklist = async () => {
+    const loadWorklist = useCallback(async () => {
         try {
             setIsLoading(true);
             setLoadError('');
@@ -121,11 +146,11 @@ export default function PhlebotomyWorklistPage() {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
-        loadWorklist();
-    }, []);
+        void loadWorklist();
+    }, [loadWorklist, pathname]);
 
     const filtered = useMemo(() => {
         return worklist.filter((s) => {
@@ -270,17 +295,17 @@ export default function PhlebotomyWorklistPage() {
             {/* Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
-                    { label: 'Pending Collections', value: stats.pendingCollections, icon: 'assignment', color: 'blue' },
-                    { label: 'STAT Priority', value: stats.statPriority, icon: 'emergency', color: 'red', badge: stats.statPriority > 0 ? 'Action needed' : undefined },
-                    { label: 'Urgent Priority', value: stats.urgentPriority, icon: 'warning', color: 'orange', badge: stats.urgentPriority > 0 ? 'Action needed' : undefined },
-                    { label: 'Normal Priority', value: stats.normalPriority, icon: 'schedule', color: 'emerald' },
+                    { ...PHLEBOTOMY_STAT_CARDS.pending, value: stats.pendingCollections, badge: undefined, badgeClasses: '' },
+                    { ...PHLEBOTOMY_STAT_CARDS.stat, value: stats.statPriority, badge: stats.statPriority > 0 ? 'Action needed' : undefined },
+                    { ...PHLEBOTOMY_STAT_CARDS.urgent, value: stats.urgentPriority, badge: stats.urgentPriority > 0 ? 'Action needed' : undefined },
+                    { ...PHLEBOTOMY_STAT_CARDS.normal, value: stats.normalPriority, badge: undefined, badgeClasses: '' },
                 ].map((s) => (
                     <div key={s.label} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                         <div className="flex items-center justify-between mb-2">
-                            <div className={`w-10 h-10 rounded-xl bg-${s.color}-100 flex items-center justify-center`}>
-                                <span className={`material-icons text-${s.color}-600`}>{s.icon}</span>
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.iconClasses}`}>
+                                <span className="material-icons">{s.icon}</span>
                             </div>
-                            {s.badge && <span className={`text-[10px] font-bold text-${s.color}-600 bg-${s.color}-50 px-2 py-0.5 rounded-lg`}>{s.badge}</span>}
+                            {s.badge && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${s.badgeClasses}`}>{s.badge}</span>}
                         </div>
                         <p className="text-2xl font-bold text-slate-800">{s.value}</p>
                         <p className="text-xs text-slate-500">{s.label}</p>

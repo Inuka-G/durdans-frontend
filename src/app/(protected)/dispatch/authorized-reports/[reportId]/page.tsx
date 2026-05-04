@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback } from "react";
+import { useRouter, useParams } from "next/navigation";
 import { DeliveryMethod } from "@/types/sample-lifecycle";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { getDispatchReport, dispatchReport, type DispatchItemDetail } from "@/lib/api";
 
 const methodConfig: Record<DeliveryMethod, { icon: string; color: string; bg: string; label: string; detail: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email", detail: "patient@email.com" },
@@ -26,44 +27,95 @@ const hospitalInfo = {
     regNo: "MOH/PVT/0042",
 };
 
-const reportData = {
-    reportId: "REP-2023-9901",
-    patientName: "Anura Kumara Jayantha",
-    patientId: "DH-88897",
-    patientAge: "42Y",
-    patientGender: "Male",
-    patientDOB: "15 Jan 1981",
-    referringDoctor: "Dr. A. Perera",
-    ward: "Cardiology - 402B",
-    testName: "Full Blood Count (FBC)",
-    sampleId: "DH-LAB-9921",
-    sampleCollected: "25 Oct 2023, 08:15 AM",
-    reportGenerated: "25 Oct 2023, 09:42 AM",
-    authorizedBy: "Dr. Aritha Perera",
-    authorizedTime: "25 Oct 2023, 09:45 AM",
-    deliveryMethods: ["EMAIL", "PRINT", "PORTAL"] as DeliveryMethod[],
-    results: [
-        { parameter: "White Blood Cells (WBC)", result: "14.2", unit: "10³/µL", flag: "H", referenceRange: "4.0 - 11.0", isAbnormal: true },
-        { parameter: "Hemoglobin (Hb)", result: "13.8", unit: "g/dL", flag: "—", referenceRange: "13.5 - 17.5", isAbnormal: false },
-        { parameter: "Platelet Count", result: "128", unit: "10³/µL", flag: "L", referenceRange: "150 - 450", isAbnormal: true },
-        { parameter: "Hematocrit (Hct)", result: "41.2", unit: "%", flag: "—", referenceRange: "41.0 - 50.0", isAbnormal: false },
-        { parameter: "Neutrophils", result: "72.4", unit: "%", flag: "—", referenceRange: "40.0 - 75.0", isAbnormal: false },
-        { parameter: "Lymphocytes", result: "18.1", unit: "%", flag: "—", referenceRange: "20.0 - 45.0", isAbnormal: false },
-    ],
-    clinicalNote: "WBC significantly elevated with thrombocytopenia. Clinical correlation recommended. Consider hematology consultation for further evaluation.",
+type ReportViewData = {
+    reportId: string;
+    patientName: string;
+    patientId: string;
+    patientAge: string;
+    patientGender: string;
+    patientDOB: string;
+    referringDoctor: string;
+    ward: string;
+    testName: string;
+    sampleId: string;
+    sampleCollected: string;
+    reportGenerated: string;
+    authorizedBy: string;
+    authorizedTime: string;
+    deliveryMethods: DeliveryMethod[];
+    results: { parameter: string; result: string; unit: string; flag: string; referenceRange: string; isAbnormal: boolean }[];
+    clinicalNote: string;
 };
 
-export default function AuthorizedReportPage({
-    params,
-}: {
-    params: { reportId: string };
-}) {
+function mapDetailToReportData(detail: DispatchItemDetail): ReportViewData {
+    const at = new Date(detail.authorizedAt);
+    const authorizedTime = at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    const methods = (detail.preferredDeliveryMethods?.length
+        ? detail.preferredDeliveryMethods
+        : (["EMAIL", "PRINT"] as DeliveryMethod[])) as DeliveryMethod[];
+    return {
+        reportId: detail.reportReference,
+        patientName: detail.patientDisplayName,
+        patientId: detail.patientCode || "—",
+        patientAge: "—",
+        patientGender: "—",
+        patientDOB: "—",
+        referringDoctor: "—",
+        ward: "—",
+        testName: detail.testPanelLabel,
+        sampleId: "—",
+        sampleCollected: "—",
+        reportGenerated: authorizedTime,
+        authorizedBy: "Laboratory",
+        authorizedTime,
+        deliveryMethods: methods,
+        results: [
+            {
+                parameter: "Summary",
+                result: "See LIS / artifact",
+                unit: "",
+                flag: "—",
+                referenceRange: "—",
+                isAbnormal: false,
+            },
+        ],
+        clinicalNote: detail.artifactUri
+            ? `Report artifact: ${detail.artifactUri}`
+            : "Detailed analytical results will be attached when the results module publishes the final PDF to this dispatch record.",
+    };
+}
+
+export default function AuthorizedReportPage() {
     const router = useRouter();
+    const params = useParams();
+    const reportIdParam = decodeURIComponent(String(params.reportId ?? ""));
+
+    const [reportData, setReportData] = useState<ReportViewData | null>(null);
+    const [loadError, setLoadError] = useState("");
     const [selectedMethods, setSelectedMethods] = useState<DeliveryMethod[]>(["EMAIL", "PRINT"]);
     const [dispatched, setDispatched] = useState(false);
+    const [dispatching, setDispatching] = useState(false);
 
-    // Use the unwrapped params directly
-    const reportId = params.reportId;
+    const load = useCallback(async () => {
+        setLoadError("");
+        try {
+            const d = await getDispatchReport(reportIdParam);
+            const mapped = mapDetailToReportData(d);
+            setReportData(mapped);
+            setSelectedMethods(
+                mapped.deliveryMethods.length
+                    ? mapped.deliveryMethods
+                    : (["EMAIL", "PRINT"] as DeliveryMethod[])
+            );
+        } catch {
+            setLoadError("Could not load this report from the server.");
+            setReportData(null);
+        }
+    }, [reportIdParam]);
+
+    useEffect(() => {
+        void load();
+    }, [load]);
 
     const toggleMethod = (method: DeliveryMethod) => {
         setSelectedMethods((prev) =>
@@ -73,17 +125,40 @@ export default function AuthorizedReportPage({
         );
     };
 
-    const handleDispatch = () => {
+    const handleDispatch = async () => {
+        if (!reportIdParam) return;
         if (selectedMethods.length === 0) {
             alert("Please select at least one delivery method.");
             return;
         }
-        setDispatched(true);
-        setTimeout(() => {
+        setDispatching(true);
+        try {
+            await dispatchReport(reportIdParam, { methods: selectedMethods });
+            setDispatched(true);
             alert(`Report dispatched via ${selectedMethods.join(", ")} successfully.`);
             router.push("/dispatch/delivery-status");
-        }, 800);
+        } catch (e) {
+            console.error(e);
+            alert("Dispatch failed. Check patient email/phone or try again.");
+        } finally {
+            setDispatching(false);
+        }
     };
+
+    if (loadError || !reportData) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[40vh] text-slate-500 text-sm gap-2">
+                <p>{loadError || "Loading…"}</p>
+                <button
+                    type="button"
+                    onClick={() => router.push("/dispatch/dashboard")}
+                    className="text-primary font-semibold"
+                >
+                    Back to dashboard
+                </button>
+            </div>
+        );
+    }
 
     // ── PDF Download ──────────────────────────────────────────
     const handleDownloadPDF = () => {
@@ -324,7 +399,7 @@ export default function AuthorizedReportPage({
                             Authorized Report
                         </span>
                         <span className="px-2.5 py-1 bg-slate-100/80 rounded-md text-xs font-bold text-slate-600 font-mono border border-slate-200">
-                            {reportId}
+                            {reportData.reportId}
                         </span>
                     </div>
                 </div>
@@ -337,11 +412,13 @@ export default function AuthorizedReportPage({
                         Download PDF
                     </button>
                     <button
-                        onClick={handleDispatch}
+                        type="button"
+                        disabled={dispatching || dispatched}
+                        onClick={() => void handleDispatch()}
                         className={`flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold border-none rounded-lg text-white transition-colors shadow-sm flex-1 md:w-48 whitespace-nowrap ${dispatched ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30" : "bg-primary hover:bg-primary/90 shadow-primary/30"}`}
                     >
                         <span className="material-icons text-[18px]">{dispatched ? "check_circle" : "send"}</span>
-                        {dispatched ? "Dispatched" : "Dispatch Report"}
+                        {dispatching ? "Dispatching…" : dispatched ? "Dispatched" : "Dispatch Report"}
                     </button>
                 </div>
             </div>
@@ -551,11 +628,13 @@ export default function AuthorizedReportPage({
                             })}
                         </div>
                         <button
-                            onClick={handleDispatch}
+                            type="button"
+                            disabled={dispatching || dispatched}
+                            onClick={() => void handleDispatch()}
                             className={`w-full h-11 mt-6 text-sm font-bold border-none rounded-lg text-white transition-colors shadow-sm flex items-center justify-center gap-2 ${dispatched ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/30" : "bg-primary hover:bg-primary/90 shadow-primary/30"}`}
                         >
                             <span className="material-icons text-[18px]">{dispatched ? "check_circle" : "send"}</span>
-                            {dispatched ? "Dispatched" : `Dispatch via ${selectedMethods.length} Method${selectedMethods.length !== 1 ? "s" : ""}`}
+                            {dispatching ? "Dispatching…" : dispatched ? "Dispatched" : `Dispatch via ${selectedMethods.length} Method${selectedMethods.length !== 1 ? "s" : ""}`}
                         </button>
                     </div>
 
@@ -568,7 +647,7 @@ export default function AuthorizedReportPage({
                                 { label: "Report ID", value: reportData.reportId },
                                 { label: "Patient", value: reportData.patientName },
                                 { label: "Test", value: reportData.testName },
-                                { label: "Authorized", value: "25 Oct 2023, 09:45 AM" },
+                                { label: "Authorized", value: reportData.authorizedTime },
                                 { label: "Methods", value: selectedMethods.length > 0 ? selectedMethods.join(", ") : "None" },
                             ].map((item) => (
                                 <div key={item.label} className="flex justify-between items-start gap-4">

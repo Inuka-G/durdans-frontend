@@ -1,42 +1,81 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { mockDispatchReports } from "@/constants/sample-lifecycle";
-import { DispatchReport, DeliveryMethod } from "@/types/sample-lifecycle";
-
-const dispatchVolumeData = [
-    { time: '08:00', dispatched: 5 },
-    { time: '09:00', dispatched: 12 },
-    { time: '10:00', dispatched: 8 },
-    { time: '11:00', dispatched: 15 },
-    { time: '12:00', dispatched: 10 },
-    { time: '13:00', dispatched: 18 },
-    { time: '14:00', dispatched: 7 },
-];
+import {
+    listDispatchReports,
+    type ApiDeliveryMethod,
+    type ApiDispatchItemStatus,
+    type DispatchDashboardItem,
+} from "@/lib/api";
 
 const ITEMS_PER_PAGE = 10;
 
-const methodIcons: Record<DeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
+const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email" },
     PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print" },
     SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50", label: "Portal" },
 };
 
+type StatusFilter = "All" | ApiDispatchItemStatus;
+
+const statusOptions: StatusFilter[] = ["All", "PENDING", "DELIVERED", "FAILED", "PARTIAL"];
+
+const getHourKey = (dateValue: string, timeValue: string) => {
+    const parsed = new Date(`${dateValue} ${timeValue}`);
+    if (!Number.isNaN(parsed.getTime())) {
+        return `${String(parsed.getHours()).padStart(2, "0")}:00`;
+    }
+
+    const match = timeValue.match(/(\d{1,2}):\d{2}\s*(AM|PM)?/i);
+    if (!match) return "Other";
+    let hour = Number(match[1]);
+    const meridian = match[2]?.toUpperCase();
+    if (meridian === "PM" && hour < 12) hour += 12;
+    if (meridian === "AM" && hour === 12) hour = 0;
+    return `${String(hour).padStart(2, "0")}:00`;
+};
+
 export default function DispatchDashboardPage() {
     const router = useRouter();
+    const [reports, setReports] = useState<DispatchDashboardItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("All");
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
     const [currentPage, setCurrentPage] = useState(1);
+
+    const loadReports = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await listDispatchReports({
+                page: 0,
+                size: 200,
+                sort: "authorizedAt,desc",
+            });
+            setReports(response.content ?? []);
+        } catch (loadError) {
+            console.error("Failed to load dispatch reports", loadError);
+            setError("Failed to load dispatch reports. Please try again.");
+            setReports([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadReports();
+    }, [loadReports]);
 
     const filtered = useMemo(() => {
         const q = search.toLowerCase();
-        return mockDispatchReports.filter((r) => {
+        return reports.filter((r) => {
             const matchesSearch =
                 r.reportId.toLowerCase().includes(q) ||
                 r.patientName.toLowerCase().includes(q) ||
@@ -45,7 +84,7 @@ export default function DispatchDashboardPage() {
                 statusFilter === "All" || r.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
-    }, [search, statusFilter]);
+    }, [reports, search, statusFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
     const paginated = filtered.slice(
@@ -53,10 +92,24 @@ export default function DispatchDashboardPage() {
         currentPage * ITEMS_PER_PAGE
     );
 
-    const totalReports = mockDispatchReports.length;
-    const deliveredCount = mockDispatchReports.filter((r) => r.status === "DELIVERED").length;
-    const failedCount = mockDispatchReports.filter((r) => r.status === "FAILED").length;
-    const pendingCount = mockDispatchReports.filter((r) => r.status === "PENDING").length;
+    const totalReports = reports.length;
+    const deliveredCount = reports.filter((r) => r.status === "DELIVERED").length;
+    const failedCount = reports.filter((r) => r.status === "FAILED").length;
+    const pendingCount = reports.filter((r) => r.status === "PENDING" || r.status === "PARTIAL").length;
+
+    const dispatchVolumeData = useMemo(() => {
+        const counts = new Map<string, number>();
+        reports.forEach((report) => {
+            const key = getHourKey(report.authorizedDate, report.authorizedTime);
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+        });
+
+        const rows = Array.from(counts.entries())
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([time, dispatched]) => ({ time, dispatched }));
+
+        return rows.length > 0 ? rows : [{ time: "Now", dispatched: 0 }];
+    }, [reports]);
 
     const getStatusBadge = (status: string) => {
         switch (status) {
@@ -78,6 +131,7 @@ export default function DispatchDashboardPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Report Dispatch Dashboard</h1>
                     <p className="text-sm text-slate-500 mt-1">Manage and track authorized laboratory report deliveries.</p>
+                    {error && <p className="text-xs font-medium text-red-600 mt-1">{error}</p>}
                 </div>
                 <div className="relative">
                     <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
@@ -88,6 +142,14 @@ export default function DispatchDashboardPage() {
                         onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                         className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 w-72"
                     />
+                    <button
+                        type="button"
+                        onClick={() => void loadReports()}
+                        disabled={loading}
+                        className="absolute -right-11 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 disabled:opacity-50"
+                    >
+                        <span className={`material-icons text-lg ${loading ? "animate-spin" : ""}`}>refresh</span>
+                    </button>
                 </div>
             </div>
 
@@ -174,9 +236,9 @@ export default function DispatchDashboardPage() {
                 <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
                     <h3 className="text-sm font-bold text-slate-800 mb-6">Delivery Methods</h3>
                     <div className="grid grid-cols-2 gap-4">
-                        {(Object.keys(methodIcons) as DeliveryMethod[]).map((method) => {
+                        {(Object.keys(methodIcons) as ApiDeliveryMethod[]).map((method) => {
                             const m = methodIcons[method];
-                            const count = mockDispatchReports.filter((r) =>
+                            const count = reports.filter((r) =>
                                 r.deliveryMethods.includes(method)
                             ).length;
                             return (
@@ -204,8 +266,8 @@ export default function DispatchDashboardPage() {
                 {/* Toolbar */}
                 <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30 gap-4">
                     <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-                        {["All", "PENDING", "DELIVERED", "FAILED"].map((status) => {
-                            const count = status === "All" ? mockDispatchReports.length : mockDispatchReports.filter((r) => r.status === status).length;
+                        {statusOptions.map((status) => {
+                            const count = status === "All" ? reports.length : reports.filter((r) => r.status === status).length;
                             return (
                                 <button
                                     key={status}
@@ -241,14 +303,20 @@ export default function DispatchDashboardPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {paginated.length === 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={7} className="text-center py-16 text-slate-400 text-sm">
+                                        Loading dispatch reports...
+                                    </td>
+                                </tr>
+                            ) : paginated.length === 0 ? (
                                 <tr>
                                     <td colSpan={7} className="text-center py-16 text-slate-400 text-sm">
                                         No reports found.
                                     </td>
                                 </tr>
                             ) : (
-                                paginated.map((report: DispatchReport) => (
+                                paginated.map((report) => (
                                     <tr key={report.id} className="border-b border-slate-50 last:border-0 bg-white hover:bg-slate-50/50 transition-colors">
 
                                         {/* Report ID */}
@@ -302,7 +370,7 @@ export default function DispatchDashboardPage() {
                                         {/* Actions */}
                                         <td className="px-6 py-4 text-right">
                                             <button
-                                                onClick={() => router.push(`/dispatch/authorized-reports`)}
+                                                onClick={() => router.push(`/dispatch/authorized-reports/${encodeURIComponent(report.reportId)}`)}
                                                 className="px-4 py-2 text-xs font-bold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors shadow-sm shadow-primary/30"
                                             >
                                                 View Report

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
+import { usePathname } from 'next/navigation';
 import { PRIORITY_COLORS } from '@/constants/sample-lifecycle';
 import { getCollectionHistory } from '@/lib/api';
 import type { CollectionHistoryEntry } from '@/types/sample-lifecycle';
@@ -59,42 +60,43 @@ function formatEventDateTime(value?: string) {
 }
 
 export default function CollectionHistoryPage() {
+    const pathname = usePathname();
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('All Status');
     const [currentPage, setCurrentPage] = useState(1);
     const [collectionHistory, setCollectionHistory] = useState<CollectionHistoryEntry[]>([]);
     const [selectedRejection, setSelectedRejection] = useState<CollectionHistoryEntry | null>(null);
 
-    useEffect(() => {
-        const loadCollectionHistory = async () => {
-            try {
-                const data = await getCollectionHistory(0, 100);
-                const rawItems = data as { content?: RawCollectionHistoryItem[] } | RawCollectionHistoryItem[] | null | undefined;
-                const items: RawCollectionHistoryItem[] = Array.isArray(rawItems) ? rawItems : rawItems?.content ?? [];
-                const rows: CollectionHistoryEntry[] = [...items]
-                    .sort((a, b) => getEventTimestamp(a.collectedAt) - getEventTimestamp(b.collectedAt))
-                    .map((item) => ({
-                    id: String(item?.id ?? item?.sampleId ?? ''),
-                    sampleId: String(item?.sampleId ?? '-'),
-                    patientName: item?.patientName ?? '-',
-                    pid: item?.pid ?? '-',
-                    testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
-                    priority: item?.priority ?? 'NORMAL',
-                    status: item?.status ?? 'IN_TRANSIT',
-                    collectedAt: formatEventDateTime(item?.collectedAt),
-                    collectedBy: item?.collectedBy ?? '-',
-                    waitTime: Number(item?.waitTime ?? 0),
-                    rejectionNotes: item?.rejectionNotes,
-                }));
-                setCollectionHistory(rows);
-            } catch (error) {
-                console.error('Failed to fetch collection history:', error);
-                setCollectionHistory([]);
-            }
-        };
-
-        loadCollectionHistory();
+    const loadCollectionHistory = useCallback(async () => {
+        try {
+            const data = await getCollectionHistory(0, 100);
+            const rawItems = data as { content?: RawCollectionHistoryItem[] } | RawCollectionHistoryItem[] | null | undefined;
+            const items: RawCollectionHistoryItem[] = Array.isArray(rawItems) ? rawItems : rawItems?.content ?? [];
+            const rows: CollectionHistoryEntry[] = [...items]
+                .sort((a, b) => getEventTimestamp(a.collectedAt) - getEventTimestamp(b.collectedAt))
+                .map((item) => ({
+                id: String(item?.id ?? item?.sampleId ?? ''),
+                sampleId: String(item?.sampleId ?? '-'),
+                patientName: item?.patientName ?? '-',
+                pid: item?.pid ?? '-',
+                testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
+                priority: item?.priority ?? 'NORMAL',
+                status: item?.status ?? 'IN_TRANSIT',
+                collectedAt: formatEventDateTime(item?.collectedAt),
+                collectedBy: item?.collectedBy ?? '-',
+                waitTime: Number(item?.waitTime ?? 0),
+                rejectionNotes: item?.rejectionNotes,
+            }));
+            setCollectionHistory(rows);
+        } catch (error) {
+            console.error('Failed to fetch collection history:', error);
+            setCollectionHistory([]);
+        }
     }, []);
+
+    useEffect(() => {
+        void loadCollectionHistory();
+    }, [loadCollectionHistory, pathname]);
 
     const filtered = useMemo(() => {
         return collectionHistory.filter((h) => {

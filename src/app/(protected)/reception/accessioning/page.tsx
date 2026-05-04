@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { AxiosError } from 'axios';
 import {
@@ -30,6 +31,7 @@ type RejectModalState = {
 } | null;
 
 export default function ReceptionAccessioningPage() {
+    const pathname = usePathname();
     const [samples, setSamples] = useState<MltWorklistItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export default function ReceptionAccessioningPage() {
 
     useEffect(() => {
         void loadSamples();
-    }, [loadSamples]);
+    }, [loadSamples, pathname]);
 
     const testTypes = useMemo(() => {
         const uniqueTestNames = Array.from(new Set(samples.map((sample) => sample.testName))).sort();

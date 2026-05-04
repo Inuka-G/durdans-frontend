@@ -1,13 +1,16 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { mockFailedDeliveries } from "@/constants/sample-lifecycle";
-import { DeliveryMethod } from "@/types/sample-lifecycle";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import {
+    listFailedDeliveries,
+    retryDispatchAttempt,
+    type FailedDeliveryRow,
+    type ApiDeliveryMethod,
+} from "@/lib/api";
 
 const ITEMS_PER_PAGE = 10;
 
-const methodIcons: Record<DeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
+const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email" },
     PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print" },
     SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS" },
@@ -15,26 +18,44 @@ const methodIcons: Record<DeliveryMethod, { icon: string; color: string; bg: str
 };
 
 export default function FailedDeliveriesPage() {
-    const router = useRouter();
     const [search, setSearch] = useState("");
     const [methodFilter, setMethodFilter] = useState("All");
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [retried, setRetried] = useState<string[]>([]);
+    const [retriedIds, setRetriedIds] = useState<string[]>([]);
     const [currentPage, setCurrentPage] = useState(1);
+    const [allFailed, setAllFailed] = useState<FailedDeliveryRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const loadFailed = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const rows = await listFailedDeliveries({ limit: 200 });
+            setAllFailed(rows);
+        } catch (e) {
+            console.error(e);
+            setError("Could not load failed deliveries.");
+            setAllFailed([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { void loadFailed(); }, [loadFailed]);
 
     const filtered = useMemo(() => {
         const q = search.toLowerCase();
-        return mockFailedDeliveries.filter((r) => {
+        return allFailed.filter((r) => {
             const matchesSearch =
                 r.reportId.toLowerCase().includes(q) ||
                 r.patientName.toLowerCase().includes(q) ||
                 r.testName.toLowerCase().includes(q) ||
                 r.failureReason.toLowerCase().includes(q);
-            const matchesMethod =
-                methodFilter === "All" || r.method === methodFilter;
+            const matchesMethod = methodFilter === "All" || r.method === methodFilter;
             return matchesSearch && matchesMethod;
         });
-    }, [search, methodFilter]);
+    }, [allFailed, search, methodFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
     const paginated = filtered.slice(
@@ -42,29 +63,38 @@ export default function FailedDeliveriesPage() {
         currentPage * ITEMS_PER_PAGE
     );
 
-    const totalFailed = mockFailedDeliveries.length;
-    const maxRetries = mockFailedDeliveries.filter((r) => r.retryCount >= 5).length;
+    const totalFailed = filtered.length;
+    const maxRetries = filtered.filter((r) => r.retryCount >= 5).length;
     const avgRetries = (
-        mockFailedDeliveries.reduce((sum, r) => sum + r.retryCount, 0) /
-        Math.max(1, mockFailedDeliveries.length)
+        filtered.reduce((sum, r) => sum + r.retryCount, 0) / Math.max(1, filtered.length)
     ).toFixed(1);
+    const failureReasons = useMemo(() => {
+        const counts = filtered.reduce<Record<string, number>>((acc, row) => {
+            const key = row.failureReason || "Unknown reason";
+            acc[key] = (acc[key] ?? 0) + 1;
+            return acc;
+        }, {});
+        const max = Math.max(1, ...Object.values(counts));
+
+        return Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([reason, count]) => ({
+                reason,
+                count,
+                width: `${Math.max(8, Math.round((count / max) * 100))}%`,
+            }));
+    }, [filtered]);
 
     const allSelected =
         paginated.length > 0 &&
-        paginated.every((r) => selectedIds.includes(r.reportId));
+        paginated.every((r) => selectedIds.includes(r.attemptId));
 
     const toggleAll = () => {
         if (allSelected) {
-            setSelectedIds((prev) =>
-                prev.filter((id) => !paginated.find((r) => r.reportId === id))
-            );
+            setSelectedIds((prev) => prev.filter((id) => !paginated.some((r) => r.attemptId === id)));
         } else {
-            setSelectedIds((prev) => [
-                ...prev,
-                ...paginated
-                    .map((r) => r.reportId)
-                    .filter((id) => !prev.includes(id)),
-            ]);
+            setSelectedIds((prev) => [...new Set([...prev, ...paginated.map((r) => r.attemptId)])]);
         }
     };
 
@@ -74,23 +104,34 @@ export default function FailedDeliveriesPage() {
         );
     };
 
-    const handleRetry = (reportId: string) => {
-        setRetried((prev) => [...prev, reportId]);
-        setSelectedIds((prev) => prev.filter((id) => id !== reportId));
-        setTimeout(() => {
-            alert(`Retrying delivery for ${reportId}...`);
-        }, 300);
+    const handleRetry = async (attemptId: string) => {
+        try {
+            await retryDispatchAttempt(attemptId);
+            setRetriedIds((prev) => [...prev, attemptId]);
+            setSelectedIds((prev) => prev.filter((id) => id !== attemptId));
+            await loadFailed();
+        } catch (e) {
+            console.error(e);
+            alert("Retry failed. Check console for details.");
+        }
     };
 
-    const handleBulkRetry = () => {
-        setRetried((prev) => [...prev, ...selectedIds]);
-        alert(`Retrying ${selectedIds.length} failed deliveries...`);
-        setSelectedIds([]);
+    const handleBulkRetry = async () => {
+        try {
+            for (const id of selectedIds) {
+                await retryDispatchAttempt(id);
+                setRetriedIds((prev) => [...prev, id]);
+            }
+            setSelectedIds([]);
+            await loadFailed();
+        } catch (e) {
+            console.error(e);
+            alert("One or more retries failed.");
+        }
     };
 
     return (
         <div>
-            {/* Page Title */}
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Failed Deliveries</h1>
@@ -108,7 +149,10 @@ export default function FailedDeliveriesPage() {
                 </div>
             </div>
 
-            {/* Stat Cards */}
+            {error && (
+                <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2">{error}</div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="flex items-center justify-between mb-4">
@@ -132,7 +176,7 @@ export default function FailedDeliveriesPage() {
                     <p className="text-3xl font-bold text-slate-800">{maxRetries}</p>
                     <div className="flex items-center gap-2 mt-1">
                         <p className="text-sm font-semibold text-slate-600">Max Retries Reached</p>
-                        <span className="text-[11px] text-amber-500 font-medium">Need manual action</span>
+                        <span className="text-[11px] text-amber-500 font-medium">≥ 5 attempts</span>
                     </div>
                 </div>
 
@@ -150,71 +194,46 @@ export default function FailedDeliveriesPage() {
                 </div>
             </div>
 
-            {/* Chart + Method Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 mb-8">
-
-                {/* Failure Reasons Mock Chart */}
-                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6 relative">
-                    <div className="mb-6">
-                        <h3 className="text-sm font-bold text-slate-800 mb-1">Failure Reasons Breakdown</h3>
-                        <p className="text-xs text-slate-500">Count by failure type</p>
-                    </div>
-
-                    <div className="h-48 w-full flex items-end justify-between px-2 gap-4 relative">
-                        {/* Y-axis labels */}
-                        <div className="absolute left-0 top-0 bottom-6 w-8 flex flex-col justify-between text-[10px] text-slate-400 font-medium text-right pr-2">
-                            <span>6</span>
-                            <span>4</span>
-                            <span>2</span>
-                            <span>0</span>
-                        </div>
-
-                        {/* Grid lines */}
-                        <div className="absolute left-8 right-0 top-0 bottom-6 flex flex-col justify-between z-0">
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px border-t border-dashed border-slate-200" />
-                            <div className="w-full h-px bg-slate-200" />
-                        </div>
-
-                        {/* Bars */}
-                        <div className="flex-1 flex justify-around items-end h-[calc(100%-24px)] ml-8 z-10 w-full">
-                            {[
-                                { reason: 'Gateway Timeout', count: 5, color: 'bg-red-500' },
-                                { reason: 'Invalid Address', count: 3, color: 'bg-orange-500' },
-                                { reason: 'Conn Refused', count: 2, color: 'bg-yellow-500' },
-                                { reason: 'Mailbox Full', count: 4, color: 'bg-rose-500' },
-                                { reason: 'Other', count: 1, color: 'bg-slate-400' },
-                            ].map((bar, i) => (
-                                <div key={i} className="flex flex-col items-center gap-2 w-full group relative">
-                                    <div className={`w-full max-w-[40px] rounded-t-md opacity-90 transition-all cursor-pointer group-hover:opacity-100 ${bar.color}`} style={{ height: `${(bar.count / 6) * 100}%` }}>
-                                        {/* Tooltip */}
-                                        <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] font-bold py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-20">
-                                            {bar.count} failures
+                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
+                    <h3 className="text-sm font-bold text-slate-800 mb-1">Failure overview</h3>
+                    <p className="text-xs text-slate-500 mb-4">Structured reasons from the core service</p>
+                    <div className="min-h-40 rounded-xl border border-slate-100 bg-slate-50/40 p-4">
+                        {loading ? (
+                            <div className="flex h-32 items-center justify-center text-sm text-slate-400">Loading...</div>
+                        ) : failureReasons.length === 0 ? (
+                            <div className="flex h-32 items-center justify-center text-sm text-slate-400">No failures in view</div>
+                        ) : (
+                            <div className="space-y-3">
+                                {failureReasons.map((item) => (
+                                    <div key={item.reason}>
+                                        <div className="mb-1 flex items-center justify-between gap-3">
+                                            <span className="truncate text-xs font-semibold text-slate-600">{item.reason}</span>
+                                            <span className="text-xs font-bold text-red-600">{item.count}</span>
+                                        </div>
+                                        <div className="h-2 overflow-hidden rounded-full bg-white">
+                                            <div className="h-full rounded-full bg-red-500" style={{ width: item.width }} />
                                         </div>
                                     </div>
-                                    <span className="text-[9px] text-slate-500 font-medium whitespace-nowrap overflow-hidden text-ellipsis w-full text-center px-1" title={bar.reason}>{bar.reason}</span>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
 
-                {/* Method Breakdown */}
                 <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
-                    <h3 className="text-sm font-bold text-slate-800 mb-4">
-                        Failed by Method
-                    </h3>
+                    <h3 className="text-sm font-bold text-slate-800 mb-4">Failed by Method</h3>
                     <div className="flex flex-col gap-3">
-                        {(Object.keys(methodIcons) as DeliveryMethod[]).map((method) => {
+                        {(Object.keys(methodIcons) as ApiDeliveryMethod[]).map((method) => {
                             const m = methodIcons[method];
-                            const count = mockFailedDeliveries.filter((r) => r.method === method).length;
+                            const count = filtered.filter((r) => r.method === method).length;
                             if (count === 0) return null;
                             return (
                                 <button
+                                    type="button"
                                     key={method}
                                     onClick={() => { setMethodFilter(method); setCurrentPage(1); }}
-                                    className={`flex items-center gap-3 p-3 rounded-xl transition-all border ${methodFilter === method ? 'ring-2 ring-primary border-primary' : 'border-transparent hover:border-slate-200 cursor-pointer'} ${m.bg}`}
+                                    className={`flex items-center gap-3 p-3 rounded-xl transition-all border ${methodFilter === method ? "ring-2 ring-primary border-primary" : "border-transparent hover:border-slate-200 cursor-pointer"} ${m.bg}`}
                                 >
                                     <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shadow-sm shrink-0">
                                         <span className={`material-icons text-[16px] ${m.color}`}>{m.icon}</span>
@@ -227,6 +246,7 @@ export default function FailedDeliveriesPage() {
                     </div>
                     {methodFilter !== "All" && (
                         <button
+                            type="button"
                             onClick={() => setMethodFilter("All")}
                             className="w-full mt-4 py-2 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-500 hover:bg-slate-50 transition-colors"
                         >
@@ -236,27 +256,19 @@ export default function FailedDeliveriesPage() {
                 </div>
             </div>
 
-            {/* Failed Deliveries Table */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
-
-                {/* Toolbar */}
                 <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30 gap-4">
                     <div className="flex items-center gap-4 w-full sm:w-auto">
-                        <span className="text-sm font-bold text-slate-800">
-                            Failed Deliveries
-                        </span>
+                        <span className="text-sm font-bold text-slate-800">Failed Deliveries</span>
                         <span className="px-2.5 py-1 bg-red-100 text-red-700 text-[11px] font-bold rounded-md border border-red-200">
                             {filtered.length} Records
                         </span>
                     </div>
                     <div className="flex items-center gap-2 w-full sm:w-auto">
-                        <button className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors flex-1 sm:flex-none">
-                            <span className="material-icons text-[18px]">filter_list</span>
-                            Filter
-                        </button>
                         {selectedIds.length > 0 && (
                             <button
-                                onClick={handleBulkRetry}
+                                type="button"
+                                onClick={() => void handleBulkRetry()}
                                 className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold border-none rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors shadow-sm shadow-red-600/30 flex-1 sm:flex-none whitespace-nowrap"
                             >
                                 <span className="material-icons text-[18px]">autorenew</span>
@@ -266,7 +278,6 @@ export default function FailedDeliveriesPage() {
                     </div>
                 </div>
 
-                {/* Table */}
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
@@ -290,7 +301,11 @@ export default function FailedDeliveriesPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {paginated.length === 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">Loading…</td>
+                                </tr>
+                            ) : paginated.length === 0 ? (
                                 <tr>
                                     <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">
                                         No failed deliveries found matching your criteria.
@@ -298,46 +313,31 @@ export default function FailedDeliveriesPage() {
                                 </tr>
                             ) : (
                                 paginated.map((record) => {
-                                    const isSelected = selectedIds.includes(record.reportId);
-                                    const isRetried = retried.includes(record.reportId);
+                                    const isSelected = selectedIds.includes(record.attemptId);
+                                    const isRetried = retriedIds.includes(record.attemptId);
                                     const m = methodIcons[record.method];
 
                                     return (
                                         <tr
-                                            key={record.reportId}
+                                            key={record.attemptId}
                                             className={`border-b border-slate-50 last:border-0 transition-colors ${isRetried ? "bg-emerald-50/50" : isSelected ? "bg-red-50/30" : "bg-white hover:bg-slate-50/50"}`}
                                         >
-                                            {/* Checkbox */}
                                             <td className="px-6 py-4">
                                                 <input
                                                     type="checkbox"
                                                     checked={isSelected}
-                                                    onChange={() => toggleOne(record.reportId)}
+                                                    onChange={() => toggleOne(record.attemptId)}
                                                     disabled={isRetried}
                                                     className={`w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary focus:ring-2 ${isRetried ? "cursor-not-allowed opacity-50 bg-slate-100" : "cursor-pointer bg-white"}`}
                                                 />
                                             </td>
-
-                                            {/* Report ID */}
                                             <td className="px-4 py-4">
-                                                <span className="font-mono text-[13px] font-bold text-slate-700">
-                                                    {record.reportId}
-                                                </span>
+                                                <span className="font-mono text-[13px] font-bold text-slate-700">{record.reportId}</span>
                                             </td>
-
-                                            {/* Patient */}
                                             <td className="px-4 py-4">
-                                                <div className="text-sm font-bold text-slate-800">
-                                                    {record.patientName}
-                                                </div>
+                                                <div className="text-sm font-bold text-slate-800">{record.patientName}</div>
                                             </td>
-
-                                            {/* Test */}
-                                            <td className="px-4 py-4 text-[13px] text-slate-600 font-medium">
-                                                {record.testName}
-                                            </td>
-
-                                            {/* Method */}
+                                            <td className="px-4 py-4 text-[13px] text-slate-600 font-medium">{record.testName}</td>
                                             <td className="px-4 py-4">
                                                 {m && (
                                                     <div className="flex items-center gap-2">
@@ -348,28 +348,18 @@ export default function FailedDeliveriesPage() {
                                                     </div>
                                                 )}
                                             </td>
-
-                                            {/* Failure Reason */}
                                             <td className="px-4 py-4">
                                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-red-50 text-red-700 text-[11px] font-bold rounded-md border border-red-100">
                                                     <span className="material-icons text-[12px]">error_outline</span>
                                                     {record.failureReason}
                                                 </span>
                                             </td>
-
-                                            {/* Failed At */}
-                                            <td className="px-4 py-4 text-xs font-semibold text-slate-600">
-                                                {record.failedDateTime}
-                                            </td>
-
-                                            {/* Retry Count */}
+                                            <td className="px-4 py-4 text-xs font-semibold text-slate-600">{record.failedDateTime}</td>
                                             <td className="px-4 py-4">
                                                 <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${record.retryCount >= 5 ? "bg-red-100 text-red-700 border border-red-200" : "bg-slate-100 text-slate-600"}`}>
                                                     {record.retryCount}x
                                                 </span>
                                             </td>
-
-                                            {/* Actions */}
                                             <td className="px-6 py-4 text-right">
                                                 {isRetried ? (
                                                     <span className="flex items-center justify-end gap-1.5 text-xs font-bold text-emerald-600">
@@ -378,7 +368,8 @@ export default function FailedDeliveriesPage() {
                                                     </span>
                                                 ) : (
                                                     <button
-                                                        onClick={() => handleRetry(record.reportId)}
+                                                        type="button"
+                                                        onClick={() => void handleRetry(record.attemptId)}
                                                         className="px-4 py-2 text-xs font-bold rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors shadow-sm shadow-red-600/30 flex items-center justify-center gap-1.5 ml-auto"
                                                     >
                                                         <span className="material-icons text-[14px]">autorenew</span>
@@ -394,13 +385,13 @@ export default function FailedDeliveriesPage() {
                     </table>
                 </div>
 
-                {/* Pagination */}
                 <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
                     <span className="text-sm text-slate-500">
-                        Showing <strong>{Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, filtered.length)}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}</strong> of <strong>{filtered.length}</strong> records
+                        Showing <strong>{filtered.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}</strong> of <strong>{filtered.length}</strong> records
                     </span>
                     <div className="flex items-center gap-2">
                         <button
+                            type="button"
                             onClick={() => setCurrentPage((p) => p - 1)}
                             disabled={currentPage === 1}
                             className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -409,6 +400,7 @@ export default function FailedDeliveriesPage() {
                         </button>
                         {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                             <button
+                                type="button"
                                 key={page}
                                 onClick={() => setCurrentPage(page)}
                                 className={`w-8 h-8 flex items-center justify-center rounded-md text-sm font-bold transition-colors ${page === currentPage ? "bg-primary text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
@@ -417,6 +409,7 @@ export default function FailedDeliveriesPage() {
                             </button>
                         ))}
                         <button
+                            type="button"
                             onClick={() => setCurrentPage((p) => p + 1)}
                             disabled={currentPage === totalPages}
                             className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

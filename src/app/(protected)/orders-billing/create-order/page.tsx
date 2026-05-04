@@ -9,6 +9,43 @@ import { getPatients, getLabTests, createOrder } from '@/lib/api';
 type Priority = 'NORMAL' | 'URGENT' | 'STAT';
 type SelectedLabTest = LabTest & { priority: Priority };
 
+const calculateAge = (dob?: string) => {
+    if (!dob) return '';
+    const birthDate = new Date(dob);
+    if (Number.isNaN(birthDate.getTime())) return '';
+
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+    }
+    return age >= 0 ? age : '';
+};
+
+const mapPatientForOrder = (patient: any): OrderPatient => ({
+    id: patient.patientCode ?? patient.id,
+    patientId: patient.patientCode ?? patient.patientId,
+    fullName: patient.fullName ?? `${patient.firstName ?? ''} ${patient.lastName ?? ''}`.trim(),
+    age: patient.age ?? calculateAge(patient.dob),
+    gender: patient.gender ?? '',
+    phone: patient.phone ?? patient.phoneNumber ?? '',
+});
+
+const formatTubeType = (tubeType?: string) => {
+    if (!tubeType) return 'Container per SOP';
+    return tubeType
+        .toLowerCase()
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
+
+const formatTurnaround = (hours?: number) => {
+    if (!hours) return 'TAT per lab';
+    return hours === 1 ? '1 hr TAT' : `${hours} hr TAT`;
+};
+
 // ─── Page Component ───────────────────────────────────────────────────────────
 
 export default function CreateTestOrderPage() {
@@ -18,8 +55,10 @@ export default function CreateTestOrderPage() {
     const [selectedPatient, setSelectedPatient] = useState<OrderPatient | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [patientResults, setPatientResults] = useState<OrderPatient[]>([]);
+    const [recentPatients, setRecentPatients] = useState<OrderPatient[]>([]);
     const [isSearching, setIsSearching] = useState(false);
     const [patientSearchLoading, setPatientSearchLoading] = useState(false);
+    const [recentPatientsLoading, setRecentPatientsLoading] = useState(true);
 
     // ── Test State ─────────────────────────────────────────────────────────────
     const [allTests, setAllTests] = useState<LabTest[]>([]);
@@ -55,6 +94,30 @@ export default function CreateTestOrderPage() {
         fetchTests();
     }, []);
 
+    useEffect(() => {
+        let active = true;
+
+        const fetchRecentPatients = async () => {
+            try {
+                setRecentPatientsLoading(true);
+                const res = await getPatients({ page: 0, size: 5, sort: 'createdAt,desc' });
+                const list = res?.content ?? res?.data?.content ?? res ?? [];
+                const mapped = (Array.isArray(list) ? list : []).map(mapPatientForOrder);
+                if (active) setRecentPatients(mapped);
+            } catch {
+                if (active) setRecentPatients([]);
+            } finally {
+                if (active) setRecentPatientsLoading(false);
+            }
+        };
+
+        fetchRecentPatients();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
     // ── Patient Search (debounced) ─────────────────────────────────────────────
     useEffect(() => {
         if (searchQuery.trim().length < 2) {
@@ -66,15 +129,7 @@ export default function CreateTestOrderPage() {
                 setPatientSearchLoading(true);
                 const res = await getPatients({ keyword: searchQuery.trim() });
                 const list = res?.content ?? res?.data?.content ?? res ?? [];
-                // Map backend Patient fields to OrderPatient shape
-                const mapped: OrderPatient[] = (Array.isArray(list) ? list : []).map((p: any) => ({
-                    id: p.patientCode ?? p.id,
-                    patientId: p.patientCode ?? p.patientId,
-                    fullName: p.fullName ?? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim(),
-                    age: p.age ?? '',
-                    gender: p.gender ?? '',
-                    phone: p.phone ?? p.phoneNumber ?? '',
-                }));
+                const mapped: OrderPatient[] = (Array.isArray(list) ? list : []).map(mapPatientForOrder);
                 setPatientResults(mapped);
             } catch {
                 setPatientResults([]);
@@ -253,11 +308,49 @@ export default function CreateTestOrderPage() {
                             </div>
                         )}
 
-                        {/* No patient selected prompt */}
-                        {!selectedPatient && !isSearching && (
-                            <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center">
-                                <span className="material-icons text-3xl text-slate-300 mb-2">person_search</span>
-                                <p className="text-sm text-slate-400">Search and select a patient above</p>
+                        {/* Recent patients */}
+                        {!selectedPatient && searchQuery.trim().length === 0 && (
+                            <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <span className="material-icons text-primary text-lg">history</span>
+                                        <p className="text-sm font-bold text-slate-800">Latest Patients</p>
+                                    </div>
+                                    <span className="text-[11px] font-semibold text-slate-400">Recently registered</span>
+                                </div>
+
+                                {recentPatientsLoading ? (
+                                    <div className="px-4 py-6 text-sm text-slate-400 flex items-center justify-center gap-2">
+                                        <span className="material-icons text-base animate-spin">progress_activity</span>
+                                        Loading latest patients...
+                                    </div>
+                                ) : recentPatients.length > 0 ? (
+                                    <div className="divide-y divide-slate-100">
+                                        {recentPatients.map((patient) => (
+                                            <button
+                                                key={patient.id}
+                                                type="button"
+                                                onClick={() => handleSelectPatient(patient)}
+                                                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-primary/5 transition-colors"
+                                            >
+                                                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0">
+                                                    <span className="material-icons text-blue-600 text-lg">person</span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="font-semibold text-slate-800 text-sm truncate">{patient.fullName || 'Unnamed Patient'}</p>
+                                                    <p className="text-xs text-slate-400 truncate">
+                                                        {patient.patientId} &bull; {patient.age ? `${patient.age}Y` : 'Age N/A'} / {patient.gender || 'N/A'} &bull; {patient.phone || 'No phone'}
+                                                    </p>
+                                                </div>
+                                                <span className="material-icons text-slate-300 text-lg">chevron_right</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="px-4 py-6 text-sm text-slate-400 text-center">
+                                        No recent patients found. Search by name, ID, or phone above.
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -337,8 +430,20 @@ export default function CreateTestOrderPage() {
                                                             />
                                                         </td>
                                                         <td className="py-3 px-4 font-semibold text-slate-700">{test.testCode}</td>
-                                                        <td className="py-3 px-4 text-slate-700">{test.testName}</td>
-                                                        <td className="py-3 px-4 text-slate-500">{test.category}</td>
+                                                        <td className="py-3 px-4 text-slate-700">
+                                                            <p className="font-semibold">{test.testName}</p>
+                                                            <p className="mt-1 text-[11px] font-medium text-slate-400">
+                                                                {test.sampleType || 'Specimen per SOP'} &bull; {formatTubeType(test.tubeType)} &bull; {formatTurnaround(test.turnAroundTimeHours)}
+                                                            </p>
+                                                        </td>
+                                                        <td className="py-3 px-4 text-slate-500">
+                                                            <p>{test.category}</p>
+                                                            {test.requiresFasting && (
+                                                                <span className="mt-1 inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                                                    Fasting
+                                                                </span>
+                                                            )}
+                                                        </td>
                                                         <td className="py-3 px-4">
                                                             {isChecked ? (
                                                                 <select
@@ -383,6 +488,9 @@ export default function CreateTestOrderPage() {
                                     <div key={test.id} className="flex justify-between items-start">
                                         <div className="flex-1 mr-3">
                                             <p className="font-medium text-slate-700 text-sm">{test.testName}</p>
+                                            <p className="mt-0.5 text-[11px] text-slate-400">
+                                                {formatTubeType(test.tubeType)} &bull; {test.sampleType || 'Specimen per SOP'}
+                                            </p>
                                             <p className="text-xs text-slate-400">{test.testCode} • {test.priority}</p>
                                         </div>
                                         <p className="font-semibold text-slate-700 text-sm">{test.price.toLocaleString()}</p>

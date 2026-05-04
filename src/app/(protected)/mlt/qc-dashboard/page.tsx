@@ -4,6 +4,21 @@ import { QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
 import { getQcDashboard, type QcDashboardData } from '@/lib/api';
 import { useCallback, useEffect, useState } from 'react';
 
+const STAT_CARD_STYLES = {
+    blue: {
+        iconClasses: 'bg-blue-100 text-blue-600',
+    },
+    emerald: {
+        iconClasses: 'bg-emerald-100 text-emerald-600',
+    },
+    amber: {
+        iconClasses: 'bg-amber-100 text-amber-600',
+    },
+    red: {
+        iconClasses: 'bg-red-100 text-red-600',
+    },
+};
+
 export default function QCDashboardPage() {
     const [dashboard, setDashboard] = useState<QcDashboardData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -41,14 +56,14 @@ export default function QCDashboardPage() {
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
-                    { label: 'Total QC Runs', value: dashboard?.totalRuns ?? 0, icon: 'assessment', color: 'blue' },
-                    { label: 'Passed', value: passCount, icon: 'check_circle', color: 'emerald' },
-                    { label: 'Warnings', value: warnCount, icon: 'warning', color: 'amber' },
-                    { label: 'Failures', value: failCount, icon: 'cancel', color: 'red' },
+                    { label: 'Total QC Runs', value: dashboard?.totalRuns ?? 0, icon: 'assessment', tone: 'blue' as const },
+                    { label: 'Passed', value: passCount, icon: 'check_circle', tone: 'emerald' as const },
+                    { label: 'Warnings', value: warnCount, icon: 'warning', tone: 'amber' as const },
+                    { label: 'Failures', value: failCount, icon: 'cancel', tone: 'red' as const },
                 ].map((stat) => (
                     <div key={stat.label} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                        <div className={`w-10 h-10 rounded-xl bg-${stat.color}-100 flex items-center justify-center mb-2`}>
-                            <span className={`material-icons text-${stat.color}-600`}>{stat.icon}</span>
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 ${STAT_CARD_STYLES[stat.tone].iconClasses}`}>
+                            <span className="material-icons">{stat.icon}</span>
                         </div>
                         <p className="text-2xl font-bold text-slate-800">{stat.value}</p>
                         <p className="text-xs text-slate-500">{stat.label}</p>

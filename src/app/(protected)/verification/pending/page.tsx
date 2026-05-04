@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { FLAG_COLORS, QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
 import { getPendingVerificationResults, TestResultSummary } from '@/lib/api';
 
@@ -81,6 +81,7 @@ const getFlagConfig = (flag?: string | null) => {
 
 export default function PendingVerificationPage() {
     const router = useRouter();
+    const pathname = usePathname();
     const [results, setResults] = useState<TestResultSummary[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
@@ -121,7 +122,7 @@ export default function PendingVerificationPage() {
 
     useEffect(() => {
         void loadPendingResults();
-    }, [currentPage]);
+    }, [currentPage, pathname]);
 
     const filteredResults = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();

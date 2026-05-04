@@ -1,70 +1,189 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getAuditLogs, getMetadata, type AuditLog } from "@/lib/api";
 
-// Mock Data for Audit Trail
-const MOCK_LOGS = [
-    {
-        id: "LOG-1001",
-        timestamp: "Oct 27, 2023 10:45 AM",
-        user: "Nimal Kuruppu",
-        role: "Branch Head",
-        module: "User Management",
-        action: "Update Role",
-        entityId: "USR-00125",
-        status: "SUCCESS",
-        ipAddress: "192.168.1.45",
-    },
-    {
-        id: "LOG-1002",
-        timestamp: "Oct 27, 2023 10:42 AM",
-        user: "System",
-        role: "System",
-        module: "Authentication",
-        action: "Failed Login",
-        entityId: "-",
-        status: "FAILED",
-        ipAddress: "103.24.11.2",
-    },
-    {
-        id: "LOG-1003",
-        timestamp: "Oct 27, 2023 10:30 AM",
-        user: "Sunil Perera",
-        role: "Lab Technician",
-        module: "Lab Reports",
-        action: "Upload Result",
-        entityId: "RPT-88219",
-        status: "SUCCESS",
-        ipAddress: "192.168.1.50",
-    },
-    {
-        id: "LOG-1004",
-        timestamp: "Oct 27, 2023 10:15 AM",
-        user: "Mala Abeysekara",
-        role: "Data Entry Clerk",
-        module: "Patient Records",
-        action: "Create Patient",
-        entityId: "PAT-110293",
-        status: "SUCCESS",
-        ipAddress: "192.168.1.62",
-    },
-    {
-        id: "LOG-1005",
-        timestamp: "Oct 27, 2023 09:55 AM",
-        user: "Admin",
-        role: "Super Admin",
-        module: "System Setting",
-        action: "Modify Configuration",
-        entityId: "CFG-SEC-01",
-        status: "WARNING",
-        ipAddress: "10.0.0.1",
-    },
-];
+type LogStatus = "SUCCESS" | "FAILED" | "WARNING";
+
+type ActivityLogRow = {
+    id: string;
+    rawTimestamp: string;
+    timestamp: string;
+    user: string;
+    role: string;
+    module: string;
+    action: string;
+    entityId: string;
+    status: LogStatus;
+    ipAddress: string;
+};
+
+const PAGE_SIZE = 200;
+
+const ROLE_BY_ENTITY: Record<string, string> = {
+    PATIENT: "Front Desk Officer",
+    PATIENT_DOCUMENT: "Front Desk Officer",
+    PROFILE_PHOTO: "Front Desk Officer",
+    VERIFICATION: "Senior MLT",
+    ORDER: "Billing Officer",
+    BILL: "Billing Officer",
+    PAYMENT: "Billing Officer",
+    REVENUE_REPORT: "Billing Officer",
+    SAMPLE_COLLECTION: "Phlebotomist",
+    SAMPLE_ACCESSIONING: "Lab Receptionist",
+    TEST_RESULT: "MLT",
+    CLINICAL_AUTHORIZATION: "Doctor",
+    REPORT_DISPATCH: "Dispatch Officer",
+};
+
+function parseDetails(details?: string): Record<string, unknown> | null {
+    if (!details) return null;
+
+    try {
+        const parsed = JSON.parse(details);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+function getDetail(details: Record<string, unknown> | null, key: string) {
+    const value = details?.[key];
+    return typeof value === "string" && value.trim() ? value.trim() : "";
+}
+
+function formatLabel(value?: string | null) {
+    if (!value) return "-";
+
+    return value
+        .replace(/_/g, " ")
+        .toLowerCase()
+        .split(" ")
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+}
+
+function formatTimestamp(value?: string) {
+    if (!value) return "-";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+
+    return date.toLocaleString("en-LK", {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
+
+function inferRole(log: AuditLog) {
+    const actor = log.performedBy?.trim();
+    if (!actor || actor.toUpperCase() === "SYSTEM") return "System";
+
+    const entityType = log.entityType?.toUpperCase();
+    if (entityType && ROLE_BY_ENTITY[entityType]) return ROLE_BY_ENTITY[entityType];
+
+    const action = log.action?.toUpperCase() ?? "";
+    if (action.includes("CLINICAL") || action.includes("AUTHORIZE")) return "Doctor";
+    if (action.includes("VERIFY")) return "Senior MLT";
+    if (action.includes("DISPATCH") || action.includes("DELIVER")) return "Dispatch Officer";
+    if (action.includes("ORDER") || action.includes("BILL") || action.includes("PAYMENT")) return "Billing Officer";
+
+    return "Branch Staff";
+}
+
+function inferStatus(action?: string): LogStatus {
+    const normalized = action?.toUpperCase() ?? "";
+    if (/(FAILED|FAILURE|ERROR|DENIED|REJECTED)/.test(normalized)) return "FAILED";
+    if (/(WARNING|CANCEL|RETURN|RETRY|OVERRIDE)/.test(normalized)) return "WARNING";
+    return "SUCCESS";
+}
+
+function toModule(entityType?: string) {
+    const type = entityType?.toUpperCase();
+    if (!type) return "System";
+
+    const moduleByEntity: Record<string, string> = {
+        PATIENT: "Patient Records",
+        PATIENT_DOCUMENT: "Patient Documents",
+        PROFILE_PHOTO: "Patient Profile",
+        VERIFICATION: "Verification",
+        ORDER: "Orders",
+        BILL: "Billing",
+        PAYMENT: "Payments",
+        REVENUE_REPORT: "Revenue Reports",
+        SAMPLE_COLLECTION: "Sample Collection",
+        SAMPLE_ACCESSIONING: "Sample Accessioning",
+        TEST_RESULT: "Lab Results",
+        CLINICAL_AUTHORIZATION: "Clinical Authorization",
+        REPORT_DISPATCH: "Report Dispatch",
+    };
+
+    return moduleByEntity[type] ?? formatLabel(type);
+}
+
+function toEntityId(log: AuditLog) {
+    const details = parseDetails(log.details);
+    return (
+        log.patientCode ||
+        log.entityId ||
+        getDetail(details, "orderId") ||
+        getDetail(details, "reportReference") ||
+        getDetail(details, "sampleId") ||
+        "-"
+    );
+}
+
+function toRow(log: AuditLog): ActivityLogRow {
+    return {
+        id: log.id || `${log.action}-${log.timestamp}`,
+        rawTimestamp: log.timestamp,
+        timestamp: formatTimestamp(log.timestamp),
+        user: log.performedBy || "SYSTEM",
+        role: inferRole(log),
+        module: toModule(log.entityType),
+        action: formatLabel(log.action),
+        entityId: toEntityId(log),
+        status: inferStatus(log.action),
+        ipAddress: log.ipAddress || "-",
+    };
+}
+
+function isWithinDateRange(log: ActivityLogRow, startDate: string, endDate: string) {
+    if (!startDate && !endDate) return true;
+
+    const logDate = new Date(log.rawTimestamp);
+    if (Number.isNaN(logDate.getTime())) return true;
+
+    if (startDate) {
+        const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
+        if (logDate < start) return false;
+    }
+
+    if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        if (logDate > end) return false;
+    }
+
+    return true;
+}
+
+function escapeCsv(value: string) {
+    return `"${value.replace(/"/g, '""')}"`;
+}
 
 export default function ActivityLogsPage() {
-    const [branchName, setBranchName] = useState("Colombo Branch");
+    const [branchName, setBranchName] = useState("Durdans Branch");
+    const [logs, setLogs] = useState<ActivityLogRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    // Filter states
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedRole, setSelectedRole] = useState("All Roles");
     const [selectedModule, setSelectedModule] = useState("All Modules");
@@ -72,96 +191,125 @@ export default function ActivityLogsPage() {
     const [startDate, setStartDate] = useState("");
     const [endDate, setEndDate] = useState("");
 
-    // Filter logic
-    const filteredLogs = MOCK_LOGS.filter(log => {
-        // Search Filter (User, Entity ID, IP)
-        const query = searchQuery.toLowerCase();
-        const matchesSearch = log.user.toLowerCase().includes(query) ||
-            log.entityId.toLowerCase().includes(query) ||
-            log.ipAddress.toLowerCase().includes(query);
+    const loadLogs = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError("");
 
-        // Dropdown Filters
-        const matchesRole = selectedRole === "All Roles" || log.role === selectedRole;
-        const matchesModule = selectedModule === "All Modules" || log.module === selectedModule;
-        const matchesAction = selectedAction === "All Actions" || log.action === selectedAction;
+            const [metadata, auditData] = await Promise.all([
+                getMetadata().catch(() => null),
+                getAuditLogs({ page: 0, size: PAGE_SIZE }),
+            ]);
 
-        // Date Filter
-        let matchesDate = true;
-        if (startDate || endDate) {
-            const logDate = new Date(log.timestamp);
-            if (!isNaN(logDate.getTime())) {
-                if (startDate) {
-                    const start = new Date(startDate);
-                    start.setHours(0, 0, 0, 0);
-                    matchesDate = matchesDate && logDate >= start;
-                }
-                if (endDate) {
-                    const end = new Date(endDate);
-                    end.setHours(23, 59, 59, 999);
-                    matchesDate = matchesDate && logDate <= end;
-                }
-            }
+            setBranchName(metadata?.currentBranchName || "Durdans Branch");
+            setLogs((auditData.content || []).map(toRow));
+        } catch (loadError) {
+            console.error("Failed to load branch activity logs", loadError);
+            setError("Could not load branch activity logs.");
+            setLogs([]);
+        } finally {
+            setLoading(false);
         }
+    }, []);
 
-        return matchesSearch && matchesRole && matchesModule && matchesAction && matchesDate;
-    });
+    useEffect(() => {
+        void loadLogs();
+        const refresh = window.setInterval(loadLogs, 30000);
 
-    const uniqueRoles = ["All Roles", ...Array.from(new Set(MOCK_LOGS.map(log => log.role)))];
-    const uniqueModules = ["All Modules", ...Array.from(new Set(MOCK_LOGS.map(log => log.module)))];
-    const uniqueActions = ["All Actions", ...Array.from(new Set(MOCK_LOGS.map(log => log.action)))];
+        return () => window.clearInterval(refresh);
+    }, [loadLogs]);
+
+    const filteredLogs = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+
+        return logs.filter((log) => {
+            const matchesSearch =
+                !query ||
+                log.user.toLowerCase().includes(query) ||
+                log.entityId.toLowerCase().includes(query) ||
+                log.ipAddress.toLowerCase().includes(query) ||
+                log.action.toLowerCase().includes(query);
+            const matchesRole = selectedRole === "All Roles" || log.role === selectedRole;
+            const matchesModule = selectedModule === "All Modules" || log.module === selectedModule;
+            const matchesAction = selectedAction === "All Actions" || log.action === selectedAction;
+
+            return (
+                matchesSearch &&
+                matchesRole &&
+                matchesModule &&
+                matchesAction &&
+                isWithinDateRange(log, startDate, endDate)
+            );
+        });
+    }, [endDate, logs, searchQuery, selectedAction, selectedModule, selectedRole, startDate]);
+
+    const uniqueRoles = useMemo(() => ["All Roles", ...Array.from(new Set(logs.map((log) => log.role)))], [logs]);
+    const uniqueModules = useMemo(() => ["All Modules", ...Array.from(new Set(logs.map((log) => log.module)))], [logs]);
+    const uniqueActions = useMemo(() => ["All Actions", ...Array.from(new Set(logs.map((log) => log.action)))], [logs]);
+
+    const now = new Date();
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+
+    const totalActionsLastSevenDays = logs.filter((log) => {
+        const date = new Date(log.rawTimestamp);
+        return !Number.isNaN(date.getTime()) && date >= sevenDaysAgo;
+    }).length;
+    const failedLogins = logs.filter((log) => log.status === "FAILED" && log.action.toLowerCase().includes("login")).length;
+    const criticalActions = logs.filter((log) => log.status === "FAILED" || log.status === "WARNING").length;
+    const activeUsers = new Set(logs.map((log) => log.user).filter((user) => user && user.toUpperCase() !== "SYSTEM")).size;
 
     const handleExportCSV = () => {
         if (filteredLogs.length === 0) {
-            alert("No logs to export based on current filters.");
+            window.alert("No logs to export based on current filters.");
             return;
         }
 
         const headers = ["Timestamp", "User", "Role", "Module", "Action", "Entity ID", "Status", "IP Address"];
-        const rows = filteredLogs.map(log => [
-            log.timestamp.replace(/,/g, ''),
+        const rows = filteredLogs.map((log) => [
+            log.timestamp,
             log.user,
             log.role,
             log.module,
             log.action,
             log.entityId,
             log.status,
-            log.ipAddress
+            log.ipAddress,
         ]);
 
-        const csvContent = [headers.join(","), ...rows.map(row => row.join(","))].join("\n");
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const csvContent = [headers, ...rows]
+            .map((row) => row.map((value) => escapeCsv(String(value))).join(","))
+            .join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.setAttribute("download", `Activity_Logs_${new Date().toISOString().split('T')[0]}.csv`);
+        link.setAttribute("download", `Activity_Logs_${new Date().toISOString().slice(0, 10)}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     };
 
     return (
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full font-sans text-slate-900 bg-[#f8fafc] min-h-screen flex flex-col">
-
-            {/* Breadcrumb */}
             <div className="text-xs text-slate-500 mb-4 flex items-center gap-2">
-                <span className="cursor-pointer hover:text-slate-800 transition-colors">Home</span>
+                <span>Home</span>
                 <span>/</span>
-                <span className="cursor-pointer hover:text-slate-800 transition-colors">Audit</span>
+                <span>Audit</span>
                 <span>/</span>
                 <span className="font-semibold text-slate-800">Activity Logs</span>
             </div>
 
-            {/* Header */}
             <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900">
-                    Activity Logs – {branchName}
+                    Activity Logs - {branchName}
                 </h1>
                 <p className="text-slate-500 text-sm mt-1">
-                    Audit trail for system events, user actions, and security incidents.
+                    Real audit trail for branch workflow, user actions, and security events.
                 </p>
             </div>
 
-            {/* Filters Section */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 mb-6 shadow-sm flex flex-col gap-4">
                 <div className="flex flex-wrap md:flex-nowrap gap-4 items-end">
                     <div className="flex flex-col gap-1.5 flex-1 min-w-[280px]">
@@ -170,14 +318,14 @@ export default function ActivityLogsPage() {
                             <input
                                 type="date"
                                 value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
+                                onChange={(event) => setStartDate(event.target.value)}
                                 className="w-1/2 bg-transparent text-slate-700 font-medium text-sm focus:outline-none cursor-pointer py-1"
                             />
                             <span className="text-slate-400 font-bold">-</span>
                             <input
                                 type="date"
                                 value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
+                                onChange={(event) => setEndDate(event.target.value)}
                                 className="w-1/2 bg-transparent text-slate-700 font-medium text-sm focus:outline-none cursor-pointer py-1"
                             />
                         </div>
@@ -188,10 +336,12 @@ export default function ActivityLogsPage() {
                         <div className="relative">
                             <select
                                 value={selectedRole}
-                                onChange={(e) => setSelectedRole(e.target.value)}
+                                onChange={(event) => setSelectedRole(event.target.value)}
                                 className="w-full appearance-none border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer text-sm font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             >
-                                {uniqueRoles.map(role => <option key={role} value={role}>{role}</option>)}
+                                {uniqueRoles.map((role) => (
+                                    <option key={role} value={role}>{role}</option>
+                                ))}
                             </select>
                             <span className="material-icons absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">expand_more</span>
                         </div>
@@ -202,10 +352,12 @@ export default function ActivityLogsPage() {
                         <div className="relative">
                             <select
                                 value={selectedModule}
-                                onChange={(e) => setSelectedModule(e.target.value)}
+                                onChange={(event) => setSelectedModule(event.target.value)}
                                 className="w-full appearance-none border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer text-sm font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             >
-                                {uniqueModules.map(mod => <option key={mod} value={mod}>{mod}</option>)}
+                                {uniqueModules.map((module) => (
+                                    <option key={module} value={module}>{module}</option>
+                                ))}
                             </select>
                             <span className="material-icons absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">expand_more</span>
                         </div>
@@ -216,20 +368,29 @@ export default function ActivityLogsPage() {
                         <div className="relative">
                             <select
                                 value={selectedAction}
-                                onChange={(e) => setSelectedAction(e.target.value)}
+                                onChange={(event) => setSelectedAction(event.target.value)}
                                 className="w-full appearance-none border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer text-sm font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             >
-                                {uniqueActions.map(action => <option key={action} value={action}>{action}</option>)}
+                                {uniqueActions.map((action) => (
+                                    <option key={action} value={action}>{action}</option>
+                                ))}
                             </select>
                             <span className="material-icons absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">expand_more</span>
                         </div>
                     </div>
 
                     <div className="flex gap-2">
-                        <button className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-all shadow-sm shadow-blue-600/20 whitespace-nowrap">
-                            Apply Filters
+                        <button
+                            onClick={loadLogs}
+                            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-all shadow-sm shadow-blue-600/20 whitespace-nowrap"
+                        >
+                            Refresh
                         </button>
-                        <button className="flex items-center justify-center border border-slate-200 rounded-lg w-10 h-10 hover:bg-slate-50 transition-colors text-slate-500">
+                        <button
+                            onClick={handleExportCSV}
+                            className="flex items-center justify-center border border-slate-200 rounded-lg w-10 h-10 hover:bg-slate-50 transition-colors text-slate-500"
+                            title="Download CSV"
+                        >
                             <span className="material-icons text-[20px]">download</span>
                         </button>
                     </div>
@@ -240,9 +401,9 @@ export default function ActivityLogsPage() {
                         <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
                         <input
                             type="text"
-                            placeholder="Search by User Name, Entity ID or IP Address..."
+                            placeholder="Search by user, entity ID, action, or IP address..."
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(event) => setSearchQuery(event.target.value)}
                             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-400"
                         />
                     </div>
@@ -256,9 +417,7 @@ export default function ActivityLogsPage() {
                 </div>
             </div>
 
-            {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                {/* Total Actions */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-2">
                         <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Actions</h3>
@@ -267,14 +426,11 @@ export default function ActivityLogsPage() {
                         </div>
                     </div>
                     <div className="flex flex-col gap-0.5 mt-2">
-                        <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-extrabold text-slate-900">14,802</span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-slate-400">Last 7 days</span>
+                        <span className="text-3xl font-extrabold text-slate-900">{totalActionsLastSevenDays.toLocaleString()}</span>
+                        <span className="text-[11px] font-semibold text-slate-400">Last 7 days from audit logs</span>
                     </div>
                 </div>
 
-                {/* Failed Logins */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-2">
                         <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Failed Logins</h3>
@@ -282,13 +438,9 @@ export default function ActivityLogsPage() {
                             <span className="material-icons text-[16px]">login</span>
                         </div>
                     </div>
-                    <div className="flex items-baseline gap-2 mt-2">
-                        <span className="text-3xl font-extrabold text-slate-900">124</span>
-                        <span className="text-[11px] font-bold text-red-500">+5%</span>
-                    </div>
+                    <span className="text-3xl font-extrabold text-slate-900 mt-2">{failedLogins.toLocaleString()}</span>
                 </div>
 
-                {/* Critical Actions */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-2">
                         <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Critical Actions</h3>
@@ -296,13 +448,9 @@ export default function ActivityLogsPage() {
                             <span className="material-icons text-[16px]">priority_high</span>
                         </div>
                     </div>
-                    <div className="flex items-baseline gap-2 mt-2">
-                        <span className="text-3xl font-extrabold text-slate-900">18</span>
-                        <span className="text-[11px] font-bold text-orange-500">Requires Audit</span>
-                    </div>
+                    <span className="text-3xl font-extrabold text-slate-900 mt-2">{criticalActions.toLocaleString()}</span>
                 </div>
 
-                {/* Active Users */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-2">
                         <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Users</h3>
@@ -310,24 +458,23 @@ export default function ActivityLogsPage() {
                             <span className="material-icons text-[16px]">people</span>
                         </div>
                     </div>
-                    <div className="flex items-baseline gap-2 mt-2">
-                        <span className="text-3xl font-extrabold text-slate-900">86</span>
-                        <span className="text-[11px] font-bold text-emerald-500">Currently Online</span>
-                    </div>
+                    <span className="text-3xl font-extrabold text-slate-900 mt-2">{activeUsers.toLocaleString()}</span>
                 </div>
             </div>
 
-            {/* Audit Trail Table Section */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 pb-4">
                 <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <span className="material-icons text-slate-400 text-[18px]">list_alt</span>
                         <h2 className="text-[15px] font-extrabold text-slate-800">Audit Trail</h2>
                     </div>
-                    <div className="flex items-center gap-1.5 text-slate-400 text-xs font-semibold cursor-pointer hover:text-slate-600 transition-colors">
-                        <span>Auto-refresh in 45s</span>
+                    <button
+                        onClick={loadLogs}
+                        className="flex items-center gap-1.5 text-slate-400 text-xs font-semibold hover:text-slate-600 transition-colors"
+                    >
+                        <span>{loading ? "Refreshing..." : "Refresh now"}</span>
                         <span className="material-icons text-[14px]">refresh</span>
-                    </div>
+                    </button>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -345,7 +492,19 @@ export default function ActivityLogsPage() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
-                            {filteredLogs.length > 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
+                                        Loading branch activity...
+                                    </td>
+                                </tr>
+                            ) : error ? (
+                                <tr>
+                                    <td colSpan={8} className="px-5 py-10 text-center text-sm text-red-500">
+                                        {error}
+                                    </td>
+                                </tr>
+                            ) : filteredLogs.length > 0 ? (
                                 filteredLogs.map((log) => (
                                     <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
                                         <td className="px-5 py-3 text-xs text-slate-500 font-medium whitespace-nowrap">
@@ -367,19 +526,19 @@ export default function ActivityLogsPage() {
                                             {log.entityId}
                                         </td>
                                         <td className="px-5 py-3 whitespace-nowrap">
-                                            {log.status === 'SUCCESS' && (
+                                            {log.status === "SUCCESS" && (
                                                 <span className="inline-flex items-center gap-1.5 text-emerald-600 text-[11px] font-bold tracking-wide">
-                                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div> SUCCESS
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> SUCCESS
                                                 </span>
                                             )}
-                                            {log.status === 'FAILED' && (
+                                            {log.status === "FAILED" && (
                                                 <span className="inline-flex items-center gap-1.5 text-red-500 text-[11px] font-bold tracking-wide">
-                                                    <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div> FAILED
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" /> FAILED
                                                 </span>
                                             )}
-                                            {log.status === 'WARNING' && (
+                                            {log.status === "WARNING" && (
                                                 <span className="inline-flex items-center gap-1.5 text-orange-500 text-[11px] font-bold tracking-wide">
-                                                    <div className="w-1.5 h-1.5 rounded-full bg-orange-500"></div> WARNING
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> WARNING
                                                 </span>
                                             )}
                                         </td>
@@ -399,26 +558,6 @@ export default function ActivityLogsPage() {
                     </table>
                 </div>
             </div>
-
-            {/* Footer */}
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-200 pt-6 px-2">
-                <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-slate-400">
-                    <span>&copy; 2023 Durdans Hospital. Version 2.4.1</span>
-                    <span className="hidden sm:inline">•</span>
-                    <span className="flex items-center gap-1.5">
-                        System Status: <span className="text-emerald-500 font-bold">Audit Pipeline Online</span>
-                    </span>
-                </div>
-                <div className="flex items-center gap-3">
-                    <button className="px-4 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors bg-white">
-                        Report Issue
-                    </button>
-                    <button className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm shadow-slate-800/20">
-                        System Audit Trail
-                    </button>
-                </div>
-            </div>
-
         </div>
     );
 }

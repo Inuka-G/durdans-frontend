@@ -1,4 +1,9 @@
 import axiosInstance from './axios';
+import {
+    enrichLabTestWithWorkflowData,
+    getOrderableLabTests,
+    limsLabWorkflowData,
+} from '@/data/lims-lab-workflow';
 
 export interface Patient {
     id?: string;
@@ -41,6 +46,33 @@ export interface DashboardStatistics {
     todayTrend: string;
 }
 
+const blankToUndefined = (value?: string) => {
+    return value && value.trim() ? value : undefined;
+};
+
+const normalizeLabTest = (test: any) => {
+    const enriched = enrichLabTestWithWorkflowData(test);
+    return {
+        ...enriched,
+        price: Number(enriched?.price ?? 0),
+    };
+};
+
+const getDefaultSupplies = () =>
+    limsLabWorkflowData.supplies.map((item: any, index: number) => ({
+        id: item.key,
+        itemNo: `SUP-${String(index + 1).padStart(4, '0')}`,
+        itemNumber: `SUP-${String(index + 1).padStart(4, '0')}`,
+        name: item.label,
+        category: item.category,
+        currentStock: Number(item.reorderStock ?? item.minStock ?? 0),
+        minStock: Number(item.minStock ?? 0),
+        maxStock: Number(item.reorderStock ?? item.minStock ?? 0) * 2,
+        unit: item.unit ?? 'units',
+        lastRestocked: new Date().toISOString().slice(0, 10),
+        expiryDate: '-',
+    }));
+
 export const getPatients = async (params?: Record<string, unknown>) => {
     // Backend search expects keyword, fullName, phone, identityNumber, email, etc.
     const response = await axiosInstance.get('/api/v1/patients', { params });
@@ -55,8 +87,8 @@ export const createPatient = async (data: Partial<Patient>) => {
         fullName: `${data.firstName} ${data.lastName}`.trim(),
         dob: data.dob,
         gender: (data.gender || 'MALE').toUpperCase(),
-        maritalStatus: data.maritalStatus,
-        nationality: data.nationality,
+        maritalStatus: blankToUndefined(data.maritalStatus),
+        nationality: blankToUndefined(data.nationality),
         bloodGroup: data.bloodGroup ? data.bloodGroup.toUpperCase() : undefined,
         identityType: (data.identityType || 'NIC').toUpperCase(),
         identityNumber: data.identityNumber || 'PENDING',
@@ -100,8 +132,8 @@ export const updatePatient = async (id: string, data: Partial<Patient>) => {
         fullName: `${data.firstName} ${data.lastName}`.trim(),
         dob: data.dob,
         gender: data.gender ? data.gender.toUpperCase() : undefined,
-        maritalStatus: data.maritalStatus,
-        nationality: data.nationality,
+        maritalStatus: blankToUndefined(data.maritalStatus),
+        nationality: blankToUndefined(data.nationality),
         bloodGroup: data.bloodGroup ? data.bloodGroup.toUpperCase() : undefined,
         identityType: data.identityType ? data.identityType.toUpperCase() : undefined,
         identityNumber: data.identityNumber,
@@ -245,6 +277,132 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
     return response.data as AuditLogPage;
 };
 
+// --- Report dispatch ---
+
+export type ApiDeliveryMethod = 'EMAIL' | 'SMS' | 'PRINT' | 'PORTAL';
+export type ApiDispatchItemStatus = 'PENDING' | 'PARTIAL' | 'DELIVERED' | 'FAILED';
+export type ApiDeliveryAttemptStatus = 'PENDING' | 'SENT' | 'DELIVERED' | 'FAILED';
+
+export interface DispatchDashboardItem {
+    id: string;
+    reportId: string;
+    patientName: string;
+    patientId: string;
+    testName: string;
+    authorizedDate: string;
+    authorizedTime: string;
+    deliveryMethods: ApiDeliveryMethod[];
+    status: ApiDispatchItemStatus;
+}
+
+export interface DeliveryAttempt {
+    id: string;
+    method: ApiDeliveryMethod;
+    status: ApiDeliveryAttemptStatus;
+    failureReason?: string | null;
+    retryCount: number;
+    dispatchedAt?: string | null;
+    deliveredAt?: string | null;
+}
+
+export interface DispatchItemDetail {
+    id: string;
+    reportReference: string;
+    branchCode: string;
+    patientCode?: string | null;
+    patientDisplayName: string;
+    testPanelLabel: string;
+    artifactUri?: string | null;
+    authorizedAt: string;
+    overallStatus: ApiDispatchItemStatus;
+    preferredDeliveryMethods: ApiDeliveryMethod[];
+    attempts: DeliveryAttempt[];
+}
+
+export interface DeliveryRecordRow {
+    reportId: string;
+    patientName: string;
+    testName: string;
+    methods: ApiDeliveryMethod[];
+    status: ApiDispatchItemStatus;
+    dispatchedTime: string;
+    deliveredTime: string | null;
+}
+
+export interface FailedDeliveryRow {
+    attemptId: string;
+    reportId: string;
+    patientName: string;
+    testName: string;
+    method: ApiDeliveryMethod;
+    failureReason: string;
+    failedDateTime: string;
+    retryCount: number;
+}
+
+export interface PageResponseDispatch<T> {
+    content: T[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+}
+
+export const registerAuthorizedReport = async (body: {
+    reportReference: string;
+    branchCode: string;
+    patientCode?: string;
+    patientDisplayName: string;
+    testPanelLabel: string;
+    artifactUri?: string;
+    authorizedAt?: string;
+    preferredDeliveryMethods?: ApiDeliveryMethod[];
+}) => {
+    const response = await axiosInstance.post('/api/v1/dispatch/reports/register', body);
+    return response.data as DispatchItemDetail;
+};
+
+export const listDispatchReports = async (params?: Record<string, unknown>) => {
+    const response = await axiosInstance.get('/api/v1/dispatch/reports', { params });
+    return response.data as PageResponseDispatch<DispatchDashboardItem>;
+};
+
+export const getDispatchReport = async (reportReference: string, branchCode?: string) => {
+    const enc = encodeURIComponent(reportReference);
+    const response = await axiosInstance.get(`/api/v1/dispatch/reports/${enc}`, {
+        params: branchCode ? { branchCode } : undefined
+    });
+    return response.data as DispatchItemDetail;
+};
+
+export const listDeliveryRecords = async (params?: Record<string, unknown>) => {
+    const response = await axiosInstance.get('/api/v1/dispatch/delivery-records', { params });
+    return response.data as PageResponseDispatch<DeliveryRecordRow>;
+};
+
+export const listFailedDeliveries = async (params?: { branchCode?: string; limit?: number }) => {
+    const response = await axiosInstance.get('/api/v1/dispatch/failed-deliveries', { params });
+    return response.data as FailedDeliveryRow[];
+};
+
+export const dispatchReport = async (
+    reportReference: string,
+    body: { methods: ApiDeliveryMethod[]; overrideEmail?: string; overridePhone?: string },
+    branchCode?: string
+) => {
+    const enc = encodeURIComponent(reportReference);
+    const response = await axiosInstance.post(`/api/v1/dispatch/reports/${enc}/dispatch`, body, {
+        params: branchCode ? { branchCode } : undefined
+    });
+    return response.data as DispatchItemDetail;
+};
+
+export const retryDispatchAttempt = async (attemptId: string) => {
+    const response = await axiosInstance.post(`/api/v1/dispatch/attempts/${attemptId}/retry`);
+    return response.data as DispatchItemDetail;
+};
+
 /** Records revenue report page view or export; performedBy is set server-side from the auth context. */
 export const logRevenueReportAccess = async (payload: { event: 'VIEW' | 'EXPORT'; detail?: string }) => {
     await axiosInstance.post('/api/v1/audit-logs/revenue-report-access', payload);
@@ -384,7 +542,7 @@ export interface ReturnToMltPayload {
 }
 
 export const getPendingVerificationResults = async (page = 0, size = 10) => {
-    const response = await axiosInstance.get('/api/v1/verification/pending', {
+    const response = await axiosInstance.get('/api/v1/verification/pending-results', {
         params: { page, size }
     });
     return response.data as TestResultPage;
@@ -674,8 +832,17 @@ export const getVerificationPendingSamples = async () => {
 
 // ============ LAB TESTS ============
 export const getLabTests = async () => {
-    const response = await axiosInstance.get('/api/v1/tests');
-    return response.data.data;
+    try {
+        const response = await axiosInstance.get('/api/v1/tests');
+        const tests = response.data.data;
+        if (Array.isArray(tests) && tests.length > 0) {
+            return tests.map(normalizeLabTest);
+        }
+    } catch (error) {
+        console.warn('Falling back to local lab catalog because /api/v1/tests failed.', error);
+    }
+
+    return getOrderableLabTests().map(normalizeLabTest);
 };
 
 // ============ ORDERS ============
@@ -692,9 +859,36 @@ export const createOrder = async (data: {
     return response.data.data;
 };
 
-export const getOrders = async (page = 0, size = 10) => {
-    const response = await axiosInstance.get(`/api/v1/orders?page=${page}&size=${size}`);
+export const getOrders = async (page = 0, size = 10, params: Record<string, unknown> = {}) => {
+    const response = await axiosInstance.get('/api/v1/orders', {
+        params: { page, size, ...params },
+    });
     return response.data.data;
+};
+
+export const getPatientOrders = async (patientCode: string, page = 0, size = 20) => {
+    return getOrders(page, size, {
+        patientId: patientCode,
+        sort: 'createdAt,desc',
+    });
+};
+
+export const getPatientReports = async (patientCode: string, page = 0, size = 20) => {
+    const response = await listDispatchReports({
+        keyword: patientCode,
+        page,
+        size,
+        sort: 'authorizedAt,desc',
+    });
+    const content = response.content.filter((report) => report.patientId === patientCode);
+
+    return {
+        ...response,
+        content,
+        totalElements: content.length,
+        totalPages: content.length > 0 ? 1 : 0,
+        last: true,
+    };
 };
 
 export const getOrderById = async (id: string) => {
@@ -784,20 +978,22 @@ export const printSampleLabel = async (sampleId: string) => {
 };
 
 export const getSupplies = async () => {
+    const defaultSupplies = getDefaultSupplies();
     try {
         const response = await axiosInstance.get('/api/v1/supplies');
         const data = response.data?.data ?? [];
+        const list = Array.isArray(data) && data.length > 0 ? data : defaultSupplies;
         if (typeof window !== 'undefined') {
-            localStorage.setItem('lims_supplies_cache', JSON.stringify(Array.isArray(data) ? data : []));
+            localStorage.setItem('lims_supplies_cache', JSON.stringify(list));
         }
-        return data;
+        return list;
     } catch (err: any) {
         if (typeof window !== 'undefined') {
             const cached = localStorage.getItem('lims_supplies_cache');
-            return cached ? JSON.parse(cached) : [];
+            return cached ? JSON.parse(cached) : defaultSupplies;
         }
         if (err?.response?.status) throw err;
-        return [];
+        return defaultSupplies;
     }
 };
 

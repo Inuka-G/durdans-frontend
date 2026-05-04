@@ -1,70 +1,86 @@
 "use client";
 
-import { useState } from "react";
-import EditTestModal from "@/components/admin/EditTestModal";
+import { useEffect, useMemo, useState } from "react";
+import { getLabTests } from "@/lib/api";
 
-// Types for Mock Data
-type TestCategory = "Haematology" | "Biochemistry" | "Immunology";
+type TestCategory = string;
 
 interface TestRecord {
+    id: string;
     code: string;
     name: string;
     category: TestCategory;
-    price: string;
+    price: number;
+    sampleType?: string;
+    tubeType?: string;
+    turnAroundTimeHours?: number;
     isActive: boolean;
 }
 
-const mockTests: TestRecord[] = [
-    {
-        code: "T-FBC-001",
-        name: "Full Blood Count",
-        category: "Haematology",
-        price: "1,250.00",
-        isActive: true
-    },
-    {
-        code: "T-GLU-002",
-        name: "Fasting Blood Sugar",
-        category: "Biochemistry",
-        price: "450.00",
-        isActive: true
-    },
-    {
-        code: "T-LIP-005",
-        name: "Lipid Profile",
-        category: "Biochemistry",
-        price: "3,400.00",
-        isActive: true
-    },
-    {
-        code: "T-CRP-012",
-        name: "C-Reactive Protein",
-        category: "Immunology",
-        price: "2,100.00",
-        isActive: false
-    },
-    {
-        code: "T-HBA-009",
-        name: "HbA1c",
-        category: "Biochemistry",
-        price: "2,850.00",
-        isActive: true
-    }
-];
-
 export default function MasterDataPage() {
     const [activeTab, setActiveTab] = useState("tests");
-    const [tests, setTests] = useState(mockTests);
-    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const [selectedTestCode, setSelectedTestCode] = useState<string | null>(null);
+    const [tests, setTests] = useState<TestRecord[]>([]);
+    const [search, setSearch] = useState("");
+    const [categoryFilter, setCategoryFilter] = useState("All Categories");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    const activeTestData = tests.find(t => t.code === selectedTestCode) || null;
+    useEffect(() => {
+        let active = true;
 
-    const toggleStatus = (code: string) => {
-        setTests(tests.map(test =>
-            test.code === code ? { ...test, isActive: !test.isActive } : test
-        ));
-    };
+        const loadTests = async () => {
+            try {
+                setLoading(true);
+                setError("");
+                const rows = await getLabTests();
+                if (!active) return;
+
+                setTests(rows.map((test: any) => ({
+                    id: String(test.id ?? test.testId ?? test.testCode),
+                    code: String(test.testCode ?? test.code ?? ""),
+                    name: String(test.testName ?? test.name ?? ""),
+                    category: String(test.category ?? "General"),
+                    price: Number(test.price ?? 0),
+                    sampleType: test.sampleType,
+                    tubeType: test.tubeType,
+                    turnAroundTimeHours: test.turnAroundTimeHours,
+                    isActive: true,
+                })));
+            } catch (loadError) {
+                console.error("Failed to load test master data", loadError);
+                if (active) setError("Could not load the lab test catalog.");
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+
+        void loadTests();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const categories = useMemo(
+        () => ["All Categories", ...Array.from(new Set(tests.map((test) => test.category))).sort()],
+        [tests]
+    );
+
+    const filteredTests = useMemo(() => {
+        const query = search.trim().toLowerCase();
+
+        return tests.filter((test) => {
+            const matchesSearch =
+                !query ||
+                test.code.toLowerCase().includes(query) ||
+                test.name.toLowerCase().includes(query);
+            const matchesCategory = categoryFilter === "All Categories" || test.category === categoryFilter;
+
+            return matchesSearch && matchesCategory;
+        });
+    }, [categoryFilter, search, tests]);
+
+    const activeTests = tests.filter((test) => test.isActive).length;
 
     const getCategoryStyles = (category: TestCategory) => {
         switch (category) {
@@ -73,6 +89,13 @@ export default function MasterDataPage() {
             case "Immunology": return "bg-orange-100 text-orange-600";
             default: return "bg-slate-100 text-slate-600";
         }
+    };
+
+    const formatPrice = (price: number) => {
+        return price.toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
     };
 
     return (
@@ -142,6 +165,8 @@ export default function MasterDataPage() {
                             <span className="material-icons text-sm absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
                             <input
                                 type="text"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
                                 placeholder="Search by Test Code or Name..."
                                 className="bg-white border border-slate-200 text-slate-800 font-semibold py-2 pl-10 pr-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-full placeholder:text-slate-400 placeholder:font-medium text-sm"
                             />
@@ -149,22 +174,33 @@ export default function MasterDataPage() {
 
                         {/* Category Filter */}
                         <div className="relative w-[180px]">
-                            <select className="w-full appearance-none bg-white border border-slate-200 text-slate-700 font-semibold py-2 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer text-sm">
-                                <option>All Categories</option>
-                                <option>Haematology</option>
-                                <option>Biochemistry</option>
-                                <option>Immunology</option>
+                            <select
+                                value={categoryFilter}
+                                onChange={(event) => setCategoryFilter(event.target.value)}
+                                className="w-full appearance-none bg-white border border-slate-200 text-slate-700 font-semibold py-2 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer text-sm"
+                            >
+                                {categories.map((category) => (
+                                    <option key={category}>{category}</option>
+                                ))}
                             </select>
                             <span className="material-icons absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">expand_more</span>
                         </div>
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <button className="flex items-center justify-center gap-2 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-slate-50 px-4 py-2 rounded-xl font-bold transition-colors text-sm shadow-sm active:scale-95">
+                        <button
+                            disabled
+                            title="Bulk upload needs the master-data write API."
+                            className="flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-400 px-4 py-2 rounded-xl font-bold transition-colors text-sm shadow-sm cursor-not-allowed"
+                        >
                             <span className="material-icons text-[18px]">file_upload</span>
                             Bulk Upload
                         </button>
-                        <button className="flex items-center justify-center gap-2 bg-[#1277E1] hover:bg-blue-600 text-white px-4 py-2 rounded-xl font-bold transition-colors shadow-sm shadow-[#1277E1]/30 active:scale-95 text-sm">
+                        <button
+                            disabled
+                            title="Adding tests needs the master-data write API."
+                            className="flex items-center justify-center gap-2 bg-slate-300 text-white px-4 py-2 rounded-xl font-bold transition-colors shadow-sm cursor-not-allowed text-sm"
+                        >
                             <span className="material-icons text-[18px]">add</span>
                             Add New Test
                         </button>
@@ -180,18 +216,39 @@ export default function MasterDataPage() {
                                 <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[25%]">Test Name</th>
                                 <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[20%] text-center">Category</th>
                                 <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[15%] text-right">Default Price (LKR)</th>
-                                <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[15%] text-center">Status</th>
-                                <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[10%] text-center">Actions</th>
+                                <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[15%] text-center">Specimen</th>
+                                <th className="py-4 px-6 text-[11px] font-extrabold text-slate-500 uppercase tracking-widest w-[10%] text-center">Status</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {tests.map((test) => (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={6} className="py-12 text-center text-sm font-semibold text-slate-400">
+                                        Loading test catalog...
+                                    </td>
+                                </tr>
+                            ) : error ? (
+                                <tr>
+                                    <td colSpan={6} className="py-12 text-center text-sm font-semibold text-red-500">
+                                        {error}
+                                    </td>
+                                </tr>
+                            ) : filteredTests.length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} className="py-12 text-center text-sm font-semibold text-slate-400">
+                                        No tests match your filters.
+                                    </td>
+                                </tr>
+                            ) : filteredTests.map((test) => (
                                 <tr key={test.code} className="hover:bg-slate-50/50 transition-colors group">
                                     <td className="py-5 px-6">
                                         <span className="text-[13px] font-extrabold text-slate-800">{test.code}</span>
                                     </td>
                                     <td className="py-5 px-6">
                                         <span className="text-[14px] font-bold text-slate-900">{test.name}</span>
+                                        <p className="mt-1 text-[11px] font-semibold text-slate-400">
+                                            TAT {test.turnAroundTimeHours ?? "-"}h
+                                        </p>
                                     </td>
                                     <td className="py-5 px-6 text-center">
                                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold ${getCategoryStyles(test.category)}`}>
@@ -199,41 +256,20 @@ export default function MasterDataPage() {
                                         </span>
                                     </td>
                                     <td className="py-5 px-6 text-right">
-                                        <span className="text-[14px] font-semibold text-slate-800">{test.price}</span>
-                                    </td>
-                                    <td className="py-5 px-6">
-                                        <div className="flex items-center justify-center gap-2">
-                                            {/* Toggle Switch */}
-                                            <button
-                                                onClick={() => toggleStatus(test.code)}
-                                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1277E1]/30 ${test.isActive ? 'bg-[#1277E1]' : 'bg-slate-200'
-                                                    }`}
-                                                role="switch"
-                                                aria-checked={test.isActive}
-                                            >
-                                                <span className="sr-only">Toggle test status</span>
-                                                <span
-                                                    aria-hidden="true"
-                                                    className={`pointer-events-none absolute left-0 inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out border border-slate-200 ${test.isActive ? 'translate-x-4 border-transparent' : 'translate-x-0'
-                                                        }`}
-                                                />
-                                            </button>
-                                            <span className={`text-[12px] font-semibold w-12 text-left ${test.isActive ? 'text-slate-600' : 'text-slate-400'}`}>
-                                                {test.isActive ? 'Active' : 'Inactive'}
-                                            </span>
-                                        </div>
+                                        <span className="text-[14px] font-semibold text-slate-800">{formatPrice(test.price)}</span>
                                     </td>
                                     <td className="py-5 px-6 text-center">
-                                        <button
-                                            onClick={() => {
-                                                setSelectedTestCode(test.code);
-                                                setIsEditModalOpen(true);
-                                            }}
-                                            className="text-slate-300 hover:text-[#1277E1] transition-colors p-1"
-                                            title="Edit Test"
-                                        >
-                                            <span className="material-icons text-[18px]">edit</span>
-                                        </button>
+                                        <span className="text-[12px] font-semibold text-slate-700">
+                                            {test.sampleType ?? "-"}
+                                        </span>
+                                        <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                            {test.tubeType ?? "-"}
+                                        </p>
+                                    </td>
+                                    <td className="py-5 px-6 text-center">
+                                        <span className="inline-flex items-center rounded-md bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                                            Active
+                                        </span>
                                     </td>
                                 </tr>
                             ))}
@@ -248,7 +284,7 @@ export default function MasterDataPage() {
                     <span>&copy; 2023 Durdans Hospital. Version 2.4.1</span>
                     <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                     <span className="flex items-center gap-1.5">
-                        System Status: <span className="text-emerald-500 font-bold">Operational</span>
+                        Active Tests: <span className="text-emerald-500 font-bold">{activeTests}</span>
                     </span>
                 </div>
                 <div className="flex items-center justify-end gap-3 flex-1">
@@ -260,13 +296,6 @@ export default function MasterDataPage() {
                     </button>
                 </div>
             </div>
-
-            {/* Modals */}
-            <EditTestModal
-                isOpen={isEditModalOpen}
-                onClose={() => setIsEditModalOpen(false)}
-                testData={activeTestData}
-            />
 
         </div>
     );
