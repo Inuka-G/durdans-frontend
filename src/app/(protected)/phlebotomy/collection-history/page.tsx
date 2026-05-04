@@ -7,28 +7,84 @@ import type { CollectionHistoryEntry } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
 const STATUS_COLORS: Record<string, string> = { COLLECTED: 'bg-emerald-100 text-emerald-700', REJECTED: 'bg-red-100 text-red-700', IN_TRANSIT: 'bg-cyan-100 text-cyan-700' };
+type RawCollectionHistoryItem = {
+    id?: string | number;
+    sampleId?: string | number;
+    patientName?: string;
+    pid?: string;
+    testCodes?: string[];
+    priority?: CollectionHistoryEntry['priority'];
+    status?: CollectionHistoryEntry['status'];
+    collectedAt?: string;
+    collectedBy?: string;
+    waitTime?: number | string;
+    rejectionNotes?: string;
+};
+
+function formatWaitTime(minutes?: number) {
+    const totalMinutes = Math.max(0, Math.floor(minutes ?? 0));
+    if (totalMinutes < 60) return `${totalMinutes} min`;
+
+    const days = Math.floor(totalMinutes / 1440);
+    const hours = Math.floor((totalMinutes % 1440) / 60);
+    const remainingMinutes = totalMinutes % 60;
+    if (days > 0) {
+        const parts = [`${days}d`];
+        if (hours > 0) parts.push(`${hours}h`);
+        if (remainingMinutes > 0) parts.push(`${remainingMinutes}m`);
+        return parts.join(' ');
+    }
+
+    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+}
+
+function getEventTimestamp(value?: string) {
+    if (!value) return Number.MAX_SAFE_INTEGER;
+    const timestamp = new Date(value).getTime();
+    return Number.isFinite(timestamp) ? timestamp : Number.MAX_SAFE_INTEGER;
+}
+
+function formatEventDateTime(value?: string) {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleString('en-LK', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
 
 export default function CollectionHistoryPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('All Status');
     const [currentPage, setCurrentPage] = useState(1);
     const [collectionHistory, setCollectionHistory] = useState<CollectionHistoryEntry[]>([]);
+    const [selectedRejection, setSelectedRejection] = useState<CollectionHistoryEntry | null>(null);
 
     useEffect(() => {
         const loadCollectionHistory = async () => {
             try {
                 const data = await getCollectionHistory(0, 100);
-                const rows = (data?.content ?? data ?? []).map((item: any) => ({
+                const rawItems = data as { content?: RawCollectionHistoryItem[] } | RawCollectionHistoryItem[] | null | undefined;
+                const items: RawCollectionHistoryItem[] = Array.isArray(rawItems) ? rawItems : rawItems?.content ?? [];
+                const rows: CollectionHistoryEntry[] = [...items]
+                    .sort((a, b) => getEventTimestamp(a.collectedAt) - getEventTimestamp(b.collectedAt))
+                    .map((item) => ({
                     id: String(item?.id ?? item?.sampleId ?? ''),
-                    sampleId: item?.sampleId ?? '-',
+                    sampleId: String(item?.sampleId ?? '-'),
                     patientName: item?.patientName ?? '-',
                     pid: item?.pid ?? '-',
                     testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
                     priority: item?.priority ?? 'NORMAL',
                     status: item?.status ?? 'IN_TRANSIT',
-                    collectedAt: item?.collectedAt ? new Date(item.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-',
+                    collectedAt: formatEventDateTime(item?.collectedAt),
                     collectedBy: item?.collectedBy ?? '-',
                     waitTime: Number(item?.waitTime ?? 0),
+                    rejectionNotes: item?.rejectionNotes,
                 }));
                 setCollectionHistory(rows);
             } catch (error) {
@@ -61,6 +117,40 @@ export default function CollectionHistoryPage() {
                 <h1 className="text-2xl font-bold text-slate-800">Collection History</h1>
                 <p className="text-sm text-slate-500 mt-1">View past collection activity and outcomes for the current session.</p>
             </div>
+
+            {selectedRejection && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+                    <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-5">
+                        <div className="flex items-start justify-between gap-4 mb-4">
+                            <div>
+                                <h2 className="text-base font-bold text-slate-800">Rejection Message</h2>
+                                <p className="text-sm text-slate-500 mt-1">
+                                    {selectedRejection.sampleId} • {selectedRejection.patientName}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedRejection(null)}
+                                className="text-slate-400 hover:text-slate-600"
+                            >
+                                <span className="material-icons text-lg">close</span>
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-red-50 border border-red-100 p-4 text-sm text-red-700 whitespace-pre-wrap">
+                            {selectedRejection.rejectionNotes || 'No rejection message recorded.'}
+                        </div>
+                        <div className="flex justify-end mt-4">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedRejection(null)}
+                                className="px-4 py-2 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Stats */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
@@ -120,10 +210,22 @@ export default function CollectionHistoryPage() {
                                     <td className="px-4 py-3"><p className="font-medium text-slate-700">{h.patientName}</p><p className="text-xs text-slate-400">{h.pid}</p></td>
                                     <td className="px-4 py-3"><div className="flex gap-1 flex-wrap">{h.testCodes.map(c => <span key={c} className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{c}</span>)}</div></td>
                                     <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PRIORITY_COLORS[h.priority]}`}>{h.priority}</span></td>
-                                    <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${STATUS_COLORS[h.status] || 'bg-slate-100 text-slate-600'}`}>{h.status.replace('_', ' ')}</span></td>
+                                    <td className="px-4 py-3">
+                                        {h.status === 'REJECTED' ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedRejection(h)}
+                                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${STATUS_COLORS[h.status]} hover:ring-2 hover:ring-red-200 transition`}
+                                            >
+                                                {h.status.replace('_', ' ')}
+                                            </button>
+                                        ) : (
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${STATUS_COLORS[h.status] || 'bg-slate-100 text-slate-600'}`}>{h.status.replace('_', ' ')}</span>
+                                        )}
+                                    </td>
                                     <td className="px-4 py-3 text-slate-500">{h.collectedAt}</td>
                                     <td className="px-4 py-3 text-slate-500 text-xs">{h.collectedBy}</td>
-                                    <td className="px-4 py-3"><span className={`font-semibold ${h.waitTime > 20 ? 'text-red-600' : 'text-slate-600'}`}>{h.waitTime} min</span></td>
+                                    <td className="px-4 py-3"><span className={`font-semibold ${h.waitTime > 20 ? 'text-red-600' : 'text-slate-600'}`}>{formatWaitTime(h.waitTime)}</span></td>
                                 </tr>
                             ))}
                         </tbody>

@@ -2,8 +2,48 @@
 
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
-import { formatCurrency, formatDate } from '@/constants/orders-billing';
-import { getBillById } from '@/lib/api';
+import { formatCurrency } from '@/constants/orders-billing';
+import { getBillById, getPatientById } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
+import type { Bill } from '@/types/orders-billing';
+
+type BillPaymentWithNotes = {
+    notes?: unknown;
+};
+
+type BillTestLine = {
+    testName?: string;
+    name?: string;
+    price?: number;
+    unitPrice?: number;
+    totalPrice?: number;
+};
+
+type BillDetails = Omit<Bill, 'payments' | 'tests'> & {
+    patientAge?: number;
+    patientGender?: string;
+    issuedBy?: string;
+    payments?: BillPaymentWithNotes[];
+    tests?: BillTestLine[];
+};
+
+type PatientDetails = {
+    age?: number;
+    dob?: string;
+};
+
+type AuthUser = {
+    name?: unknown;
+    preferred_username?: unknown;
+};
+
+function getErrorMessage(error: unknown) {
+    return error instanceof Error ? error.message : 'Failed to load bill details.';
+}
+
+function getDisplayName(value: unknown) {
+    return typeof value === 'string' && value.trim() ? value : undefined;
+}
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
@@ -11,11 +51,11 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
     const router = useRouter();
     const resolvedParams = use(params);
 
-    const [bill, setBill] = useState<any>(null);
+    const { user } = useAuth() as { user?: AuthUser };
+    const [bill, setBill] = useState<BillDetails | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [transactionId] = useState(() => `TXN-${Math.floor(100000 + Math.random() * 900000)}`);
     const [printDate] = useState(() => new Date().toLocaleDateString('en-GB'));
     const [printTime] = useState(() => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
@@ -24,10 +64,37 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
             try {
                 setLoading(true);
                 setError(null);
-                const data = await getBillById(resolvedParams.id);
+                const data = await getBillById(resolvedParams.id) as BillDetails;
+
+                // If age missing, fetch patient details
+                if (!data.patientAge || !data.patientGender) {
+                    try {
+                        const patient = await getPatientById(data.patientId) as PatientDetails;
+
+                        // Age calculation if missing
+                        if (!data.patientAge) {
+                            if (patient.age) {
+                                data.patientAge = patient.age;
+                            } else if (patient.dob) {
+                                const birthDate = new Date(patient.dob);
+                                const today = new Date();
+                                let age = today.getFullYear() - birthDate.getFullYear();
+                                const m = today.getMonth() - birthDate.getMonth();
+                                if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                                    age--;
+                                }
+                                data.patientAge = age;
+                            }
+                        }
+
+                    } catch (pErr) {
+                        console.error('Failed to fetch patient details for age/gender', pErr);
+                    }
+                }
+
                 setBill(data);
-            } catch (err: any) {
-                setError(err?.message || 'Failed to load bill details.');
+            } catch (err: unknown) {
+                setError(getErrorMessage(err));
             } finally {
                 setLoading(false);
             }
@@ -80,20 +147,46 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
         );
     }
 
-    const statusColors: Record<string, string> = {
-        PAID: 'bg-emerald-100 text-emerald-700',
-        PARTIAL: 'bg-amber-100 text-amber-700',
-        OVERDUE: 'bg-red-100 text-red-700',
-    };
+    const issuedBy = getDisplayName(user?.name)
+        ?? getDisplayName(user?.preferred_username)
+        ?? bill.issuedBy
+        ?? 'System';
+    const paymentsWithNotes = Array.isArray(bill.payments) ? bill.payments : [];
+    const latestPaymentNote = [...paymentsWithNotes].reverse()
+        .find((payment) => typeof payment.notes === 'string' && payment.notes.trim())
+        ?.notes as string | undefined;
 
     return (
         <div>
             {/* Top Bar — hidden when printing */}
             <style>{`
                 @media print {
-                    @page { margin: 0; size: auto; }
-                    body { margin: 1.5cm; }
-                    .print-hidden { display: none !important; }
+                    body * {
+                        visibility: hidden;
+                    }
+
+                    .print-area, .print-area * {
+                        visibility: visible;
+                    }
+
+                    .print-area {
+                        position: absolute;
+                        left: 0;
+                        top: 0;
+                        width: 100%;
+                    }
+
+                    .print-hidden {
+                        display: none !important;
+                    }
+
+                    @page {
+                        margin: 0;
+                    }
+
+                    body {
+                        margin: 1.5cm;
+                    }
                 }
             `}</style>
 
@@ -114,53 +207,67 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
                 </button>
             </div>
 
-            {/* Receipt Card */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden max-w-4xl mx-auto">
-
+            <div className="print-area bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden max-w-4xl mx-auto">
                 {/* Receipt Header */}
                 <div className="bg-slate-900 p-10 text-white text-center">
-                    <p className="text-blue-400 text-xs font-black uppercase tracking-widest mb-2">Durdans Hospital LIMS</p>
-                    <h1 className="text-2xl font-bold">Official Receipt</h1>
-                    <p className="text-slate-400 text-xs mt-1">{formatDate(bill.billDate)}</p>
+                    <p className="text-blue-400 text-xl font-black uppercase tracking-widest mb-2">Durdans Hospital LIMS</p>
+                    <h1 className="text-xl font-bold">Official Receipt</h1>
                 </div>
 
                 <div className="p-8 md:p-10">
-                    {/* Patient Name */}
-                    <div className="mb-8 pb-6 border-b border-slate-100">
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Patient Name</p>
-                        <h2 className="text-3xl font-black text-slate-900 uppercase">{bill.patientName}</h2>
-                        <p className="text-sm text-slate-500 mt-1">{bill.patientId} • {bill.patientPhone}</p>
-                    </div>
+                    {/* 2-Column Metadata Section */}
+                    <div className="grid grid-cols-2 gap-12 pb-8 border-b border-slate-100">
 
-                    {/* Bill Meta Grid */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pb-8 border-b border-slate-100">
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Bill ID</p>
-                            <p className="font-mono font-bold text-slate-700 text-sm">{bill.billId}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Order ID</p>
-                            <p className="font-mono font-bold text-slate-700 text-sm">{bill.orderId}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Transaction ID</p>
-                            <p className="font-mono font-bold text-slate-700 text-sm">{transactionId}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-primary uppercase tracking-widest mb-1">Issued By</p>
-                            <p className="font-bold text-slate-900 text-sm flex items-center gap-1">
-                                <span className="material-icons text-base text-emerald-600">verified_user</span>
-                                {bill.issuedBy ?? 'System'}
-                            </p>
-                        </div>
-                    </div>
+                        {/* Left Side: Patient Information */}
+                        <div className="space-y-0.5">
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Patient ID</p>
+                                <p>:</p>
+                                <p className="font-bold text-slate-700 text-sm">{bill.patientId}</p>
+                            </div>
 
-                    {/* Payment Status */}
-                    <div className="my-6 flex items-center gap-3">
-                        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Payment Status:</span>
-                        <span className={`inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold ${statusColors[bill.paymentStatus]}`}>
-                            {bill.paymentStatus}
-                        </span>
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Name</p>
+                                <p>:</p>
+                                <p className="font-bold text-slate-700 text-sm">{bill.patientName}</p>
+                            </div>
+
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Age</p>
+                                <p>:</p>
+                                <p className="font-bold text-slate-700 text-sm">{bill.patientAge ?? '—'}</p>
+                            </div>
+
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Telephone No.</p>
+                                <p>:</p>
+                                <p className="font-bold text-slate-700 text-sm">{bill.patientPhone}</p>
+                            </div>
+                        </div>
+
+                        {/* Right Side: Bill Meta */}
+                        <div className="space-y-0.5">
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Bill ID</p>
+                                <p>:</p>
+                                <p className="font-mono font-bold text-slate-700 text-sm">{bill.billId}</p>
+                            </div>
+
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Order ID</p>
+                                <p>:</p>
+                                <p className="font-mono font-bold text-slate-700 text-sm">{bill.orderId}</p>
+                            </div>
+
+                            <div className="grid grid-cols-[140px_10px_1fr] py-0.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Issued By</p>
+                                <p>:</p>
+                                <p className="font-bold text-slate-900 text-sm">
+                                    {issuedBy}
+                                </p>
+                            </div>
+                        </div>
+
                     </div>
 
                     {/* Itemized Charges */}
@@ -178,10 +285,12 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {(bill.tests ?? []).map((test: any, index: number) => (
+                                    {(bill.tests ?? []).map((test, index) => (
                                         <tr key={index} className="border-t border-slate-50 hover:bg-slate-50/50 transition-colors">
-                                            <td className="px-6 py-4 text-slate-700 font-medium">{test.testName ?? test.name}</td>
-                                            <td className="px-6 py-4 text-right text-slate-800 font-bold">{(test.price ?? 0).toLocaleString()}.00</td>
+                                            <td className="px-6 py-4 text-slate-700 font-medium">{test.testName ?? test.name ?? 'Test'}</td>
+                                            <td className="px-6 py-4 text-right text-slate-800 font-bold">
+                                                {formatCurrency(test.price ?? test.totalPrice ?? test.unitPrice ?? 0)}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -215,13 +324,17 @@ export default function BillDetailsPage({ params }: { params: Promise<{ id: stri
                             <span className="text-slate-500">Amount Paid</span>
                             <span className="font-bold text-emerald-600">{formatCurrency(bill.paidAmount)}</span>
                         </div>
-                        <div className="flex justify-between items-center pt-3 border-t-2 border-dashed border-slate-200">
-                            <span className="text-xs font-black uppercase tracking-wider text-slate-700">Balance Due</span>
-                            <span className={`text-lg font-black ${bill.outstandingAmount > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                                {formatCurrency(bill.outstandingAmount)}
-                            </span>
-                        </div>
                     </div>
+
+                    {latestPaymentNote && (
+                        <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                            <div className="flex items-center gap-2 mb-2 text-slate-500">
+                                <span className="material-icons text-base">notes</span>
+                                <span className="text-xs font-bold uppercase tracking-widest">Special Notes</span>
+                            </div>
+                            <p className="text-sm text-slate-700 whitespace-pre-wrap">{latestPaymentNote}</p>
+                        </div>
+                    )}
 
                     {/* Footer */}
                     <div className="mt-12 flex justify-between items-center border-t border-slate-100 pt-6">

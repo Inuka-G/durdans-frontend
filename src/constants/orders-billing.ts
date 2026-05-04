@@ -44,8 +44,7 @@ export const getOrderStatusColor = (status: string): string =>
 
 export const PAYMENT_STATUS_COLORS: Record<string, string> = {
     PAID: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    PARTIAL: 'bg-amber-50 text-amber-700 border border-amber-200',
-    OVERDUE: 'bg-red-50 text-red-700 border border-red-200',
+    PENDING: 'bg-orange-50 text-orange-700 border border-orange-200',
 };
 
 export const PAYMENT_RECORD_STATUS_COLORS: Record<string, string> = {

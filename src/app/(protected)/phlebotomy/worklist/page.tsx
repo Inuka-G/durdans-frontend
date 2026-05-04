@@ -1,13 +1,65 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
-import { collectSample, getPhlebotomyWorklist, rejectPhlebotomySample } from '@/lib/api';
+import { collectSample, getPhlebotomyStats, getPhlebotomyWorklist, rejectPhlebotomySample } from '@/lib/api';
 import type { Sample, TubeType } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
+type RejectionReason = 'HEMOLYZED' | 'INSUFFICIENT_VOLUME' | 'WRONG_CONTAINER' | 'CLOTTED' | 'CONTAMINATED' | 'UNLABELED' | 'OTHER';
+type PhlebotomyStats = {
+    pendingCollections: number;
+    normalPriority: number;
+    statPriority: number;
+    urgentPriority: number;
+};
+type RawWorklistItem = {
+    id?: string | number;
+    sampleId?: string | number;
+    orderId?: string;
+    patientId?: string | number;
+    pid?: string;
+    patientName?: string;
+    age?: number | string;
+    gender?: string;
+    wardRoom?: string;
+    patient?: {
+        id?: string | number;
+        pid?: string;
+        name?: string;
+        age?: number | string;
+        gender?: string;
+        wardRoom?: string;
+    };
+    testType?: string;
+    testCodes?: string[];
+    priority?: Sample['priority'];
+    status?: Sample['status'];
+    tubeTypes?: TubeType[];
+    waitTimeMinutes?: number | string;
+    waitTime?: number | string;
+};
+
+function formatWaitTime(minutes?: number) {
+    const totalMinutes = Math.max(0, Math.floor(minutes ?? 0));
+    if (totalMinutes < 60) return `${totalMinutes} min`;
+
+    const days = Math.floor(totalMinutes / 1440);
+    const hours = Math.floor((totalMinutes % 1440) / 60);
+    const remainingMinutes = totalMinutes % 60;
+    if (days > 0) {
+        const parts = [`${days}d`];
+        if (hours > 0) parts.push(`${hours}h`);
+        if (remainingMinutes > 0) parts.push(`${remainingMinutes}m`);
+        return parts.join(' ');
+    }
+
+    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+}
 
 export default function PhlebotomyWorklistPage() {
+    const router = useRouter();
     const [searchQuery, setSearchQuery] = useState('');
     const [priorityFilter, setPriorityFilter] = useState('ALL');
     const [currentPage, setCurrentPage] = useState(1);
@@ -15,15 +67,30 @@ export default function PhlebotomyWorklistPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+    const [stats, setStats] = useState<PhlebotomyStats>({
+        pendingCollections: 0,
+        normalPriority: 0,
+        statPriority: 0,
+        urgentPriority: 0,
+    });
+    const [rejectingSample, setRejectingSample] = useState<Sample | null>(null);
+    const [rejectionReason, setRejectionReason] = useState<RejectionReason>('HEMOLYZED');
+    const [rejectionNotes, setRejectionNotes] = useState('');
+    const [rejectionError, setRejectionError] = useState('');
 
     const loadWorklist = async () => {
         try {
             setIsLoading(true);
             setLoadError('');
-            const data = await getPhlebotomyWorklist(0, 100);
-            const list: Sample[] = (data?.content ?? data ?? []).map((item: any) => ({
+            const [data, statsData] = await Promise.all([
+                getPhlebotomyWorklist(0, 100),
+                getPhlebotomyStats(),
+            ]);
+            const rawRows = data as { content?: RawWorklistItem[] } | RawWorklistItem[] | null | undefined;
+            const rows: RawWorklistItem[] = Array.isArray(rawRows) ? rawRows : rawRows?.content ?? [];
+            const list: Sample[] = rows.map((item) => ({
                 id: String(item?.id ?? item?.sampleId ?? ''),
-                sampleId: item?.sampleId ?? '-',
+                sampleId: String(item?.sampleId ?? '-'),
                 orderId: item?.orderId ?? '-',
                 patient: {
                     id: String(item?.patient?.id ?? item?.patientId ?? ''),
@@ -41,6 +108,12 @@ export default function PhlebotomyWorklistPage() {
                 waitTimeMinutes: Number(item?.waitTimeMinutes ?? item?.waitTime ?? 0),
             }));
             setWorklist(list);
+            setStats({
+                pendingCollections: Number(statsData?.pendingCollections ?? 0),
+                normalPriority: list.filter((sample) => sample.priority === 'NORMAL').length,
+                statPriority: list.filter((sample) => sample.priority === 'STAT').length,
+                urgentPriority: list.filter((sample) => sample.priority === 'URGENT').length,
+            });
         } catch (error) {
             console.error('Failed to load phlebotomy worklist:', error);
             setLoadError('Failed to load worklist. Please try again.');
@@ -65,36 +138,48 @@ export default function PhlebotomyWorklistPage() {
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-    const stats = {
-        pendingCollections: worklist.filter((s) => s.status === 'PENDING_COLLECTION').length,
-        urgentSamples: worklist.filter((s) => s.priority === 'URGENT' || s.priority === 'STAT').length,
-        collectedToday: worklist.filter((s) => s.status === 'COLLECTED').length,
-        rejections: worklist.filter((s) => s.status === 'REJECTED').length,
-    };
-
-    const handleCollect = async (sampleId: string) => {
+    const handleCollect = async (sampleUuid: string, sampleLabel: string) => {
         try {
-            setActionLoadingId(sampleId);
-            await collectSample(sampleId, {});
+            setActionLoadingId(sampleUuid);
+            await collectSample(sampleUuid, {});
             await loadWorklist();
-            alert(`Collection started for ${sampleId}`);
+            router.push(`/phlebotomy/label-reprint?sampleId=${encodeURIComponent(sampleLabel)}`);
         } catch (error) {
-            console.error(`Failed to collect sample ${sampleId}:`, error);
+            console.error(`Failed to collect sample ${sampleLabel}:`, error);
             alert('Failed to start collection. Please try again.');
         } finally {
             setActionLoadingId(null);
         }
     };
 
-    const handleReject = async (sampleId: string) => {
+    const openRejectForm = (sample: Sample) => {
+        setRejectingSample(sample);
+        setRejectionReason('HEMOLYZED');
+        setRejectionNotes('');
+        setRejectionError('');
+    };
+
+    const handleReject = async () => {
+        if (!rejectingSample) return;
+        const notes = rejectionNotes.trim();
+        if (!notes) {
+            setRejectionError('Please enter a rejection message.');
+            return;
+        }
+
         try {
-            setActionLoadingId(sampleId);
-            await rejectPhlebotomySample(sampleId, { rejectionReason: 'Rejected via worklist' });
+            setRejectionError('');
+            setActionLoadingId(rejectingSample.id);
+            await rejectPhlebotomySample(rejectingSample.id, {
+                rejectionReason,
+                rejectionNotes: notes,
+            });
             await loadWorklist();
-            alert(`Rejected ${sampleId}`);
+            setRejectingSample(null);
+            setRejectionNotes('');
         } catch (error) {
-            console.error(`Failed to reject sample ${sampleId}:`, error);
-            alert('Failed to reject sample. Please try again.');
+            console.error(`Failed to reject sample ${rejectingSample.sampleId}:`, error);
+            setRejectionError('Failed to reject sample. Please try again.');
         } finally {
             setActionLoadingId(null);
         }
@@ -103,17 +188,92 @@ export default function PhlebotomyWorklistPage() {
     return (
         <div>
             <div className="mb-6">
-                <h1 className="text-2xl font-bold text-slate-800">Ready for Sample Collection</h1>
+                <h1 className="text-2xl font-bold text-slate-800">Sample Collection</h1>
                 <p className="text-sm text-slate-500 mt-1">Manage pending laboratory collection orders and patient queues.</p>
             </div>
+
+            {rejectingSample && (
+                <div className="bg-white rounded-2xl shadow-sm border border-red-200 p-5 mb-6">
+                    <div className="flex items-start justify-between gap-4 mb-4">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-800">Reject Sample</h2>
+                            <p className="text-sm text-slate-500 mt-1">
+                                {rejectingSample.sampleId} • {rejectingSample.patient.name} • {rejectingSample.testType}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setRejectingSample(null);
+                                setRejectionError('');
+                            }}
+                            className="text-slate-400 hover:text-slate-600"
+                        >
+                            <span className="material-icons text-lg">close</span>
+                        </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-3">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Reason</label>
+                            <select
+                                value={rejectionReason}
+                                onChange={(event) => setRejectionReason(event.target.value as RejectionReason)}
+                                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            >
+                                <option value="HEMOLYZED">Hemolyzed</option>
+                                <option value="INSUFFICIENT_VOLUME">Insufficient volume</option>
+                                <option value="WRONG_CONTAINER">Wrong container</option>
+                                <option value="CLOTTED">Clotted</option>
+                                <option value="CONTAMINATED">Contaminated</option>
+                                <option value="UNLABELED">Unlabeled</option>
+                                <option value="OTHER">Other</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Message</label>
+                            <textarea
+                                value={rejectionNotes}
+                                onChange={(event) => setRejectionNotes(event.target.value)}
+                                rows={3}
+                                maxLength={500}
+                                placeholder="Type the rejection message to show in collection history..."
+                                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                            />
+                        </div>
+                    </div>
+                    {rejectionError && (
+                        <p className="mt-3 text-sm font-medium text-red-600">{rejectionError}</p>
+                    )}
+                    <div className="flex justify-end gap-2 mt-4">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setRejectingSample(null);
+                                setRejectionError('');
+                            }}
+                            className="px-4 py-2 border border-slate-200 text-slate-600 text-sm font-semibold rounded-xl hover:bg-slate-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            disabled={actionLoadingId === rejectingSample.id}
+                            onClick={handleReject}
+                            className="px-4 py-2 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 disabled:opacity-60"
+                        >
+                            {actionLoadingId === rejectingSample.id ? 'Submitting...' : 'Submit Rejection'}
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
                     { label: 'Pending Collections', value: stats.pendingCollections, icon: 'assignment', color: 'blue' },
-                    { label: 'Urgent Samples', value: stats.urgentSamples, icon: 'warning', color: 'orange', badge: 'Action needed' },
-                    { label: 'Collected Today', value: stats.collectedToday, icon: 'check_circle', color: 'emerald', badge: 'Shift Target: 80%' },
-                    { label: 'Rejections', value: stats.rejections, icon: 'cancel', color: 'red', badge: '-0.4% improvement' },
+                    { label: 'STAT Priority', value: stats.statPriority, icon: 'emergency', color: 'red', badge: stats.statPriority > 0 ? 'Action needed' : undefined },
+                    { label: 'Urgent Priority', value: stats.urgentPriority, icon: 'warning', color: 'orange', badge: stats.urgentPriority > 0 ? 'Action needed' : undefined },
+                    { label: 'Normal Priority', value: stats.normalPriority, icon: 'schedule', color: 'emerald' },
                 ].map((s) => (
                     <div key={s.label} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                         <div className="flex items-center justify-between mb-2">
@@ -195,15 +355,15 @@ export default function PhlebotomyWorklistPage() {
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`text-sm font-semibold ${(sample.waitTimeMinutes ?? 0) > 30 ? 'text-red-600' : (sample.waitTimeMinutes ?? 0) > 15 ? 'text-amber-600' : 'text-slate-600'}`}>
-                                            {sample.waitTimeMinutes} min
+                                            {formatWaitTime(sample.waitTimeMinutes)}
                                         </span>
                                     </td>
                                     <td className="px-4 py-3 text-right">
                                         <div className="flex justify-end gap-2">
-                                            <button disabled={actionLoadingId === sample.sampleId} onClick={() => handleCollect(sample.sampleId)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                            <button disabled={actionLoadingId === sample.id} onClick={() => handleCollect(sample.id, sample.sampleId)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                                                 <span className="material-icons text-sm mr-1 align-middle">play_arrow</span>Collect
                                             </button>
-                                            <button disabled={actionLoadingId === sample.sampleId} onClick={() => handleReject(sample.sampleId)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                            <button disabled={actionLoadingId === sample.id} onClick={() => openRejectForm(sample)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                                                 <span className="material-icons text-sm mr-1 align-middle">cancel</span>Reject
                                             </button>
                                         </div>

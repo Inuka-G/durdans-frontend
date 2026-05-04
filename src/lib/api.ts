@@ -245,6 +245,11 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
     return response.data as AuditLogPage;
 };
 
+/** Records revenue report page view or export; performedBy is set server-side from the auth context. */
+export const logRevenueReportAccess = async (payload: { event: 'VIEW' | 'EXPORT'; detail?: string }) => {
+    await axiosInstance.post('/api/v1/audit-logs/revenue-report-access', payload);
+};
+
 // --- Verification & Clinical Authorization ---
 
 export interface TestResultParameter {
@@ -678,6 +683,7 @@ export const createOrder = async (data: {
     patientId: string;
     testIds: string[];
     priority: 'STAT' | 'URGENT' | 'NORMAL';
+    testPriorities?: Record<string, 'STAT' | 'URGENT' | 'NORMAL'>;
     referringDoctor?: string;
     referringDepartment?: string;
     remarks?: string;
@@ -727,6 +733,7 @@ export const processPayment = async (billId: string, data: {
     bankReferenceNo?: string;
     bankName?: string;
     insuranceClaimNo?: string;
+    notes?: string;
 }) => {
     const response = await axiosInstance.post(`/api/v1/billing/bills/${billId}/payments`, data);
     return response.data.data;
@@ -855,7 +862,7 @@ export const getBills = async (page = 0, size = 100) => {
 };
 
 // Fetches payment history by extracting payments[] from all bills.
-// The backend has no standalone /payments endpoint — payments live inside each bill.
+// The backend has no standalone /payments endpoint â€” payments live inside each bill.
 export const getPaymentHistory = async (_page = 0, _size = 100) => {
     const candidateEndpoints = [
         `/api/v1/billing/bills?page=0&size=200`,

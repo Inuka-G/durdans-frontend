@@ -89,6 +89,7 @@ export interface CollectionHistoryEntry {
     collectedAt: string;
     collectedBy: string;
     waitTime: number;
+    rejectionNotes?: string;
 }
 
 export interface LabelItem {

@@ -1,8 +1,34 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Supply } from '@/types/sample-lifecycle';
-import { createSupply, getSupplies } from '@/lib/api';
+import { createSupply, getSupplies, updateSupply } from '@/lib/api';
+
+type RawSupply = {
+    id?: string | number;
+    supplyId?: string | number;
+    itemNo?: string | number;
+    itemNumber?: string | number;
+    name?: string;
+    category?: string;
+    tubeColor?: string;
+    currentStock?: number | string;
+    stockQuantity?: number | string;
+    minStock?: number | string;
+    minimumStock?: number | string;
+    maxStock?: number | string;
+    maximumStock?: number | string;
+    unit?: string;
+    lastRestocked?: string;
+    updatedAt?: string;
+    expiryDate?: string;
+};
+
+type InventorySupply = Supply & {
+    itemNo?: string;
+};
+
+const DEFAULT_UNIT = 'units';
 
 function getStockStatus(current: number, min: number) {
     if (current <= 0) return { label: 'OUT OF STOCK', color: 'bg-red-100 text-red-700', dot: 'bg-red-500' };
@@ -10,57 +36,88 @@ function getStockStatus(current: number, min: number) {
     return { label: 'IN STOCK', color: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500' };
 }
 
+function normalizeSupplies(list: RawSupply[]): InventorySupply[] {
+    return list.map((item) => ({
+        id: String(item?.id ?? item?.supplyId ?? ''),
+        itemNo: item?.itemNo || item?.itemNumber ? String(item.itemNo ?? item.itemNumber) : undefined,
+        name: String(item?.name ?? 'Unnamed Supply'),
+        category: String(item?.category ?? 'Other'),
+        tubeColor: item?.tubeColor ? String(item.tubeColor) : undefined,
+        currentStock: Number(item?.currentStock ?? item?.stockQuantity ?? 0),
+        minStock: Number(item?.minStock ?? item?.minimumStock ?? 0),
+        maxStock: Number(item?.maxStock ?? item?.maximumStock ?? 0),
+        unit: String(item?.unit ?? 'units'),
+        lastRestocked: String(item?.lastRestocked ?? item?.updatedAt ?? '-'),
+        expiryDate: String(item?.expiryDate ?? '-'),
+    }));
+}
+
+function generateNextItemNo(supplies: InventorySupply[]) {
+    const maxNumber = supplies.reduce((max, supply) => {
+        const match = supply.itemNo?.match(/\d+/g);
+        const value = match ? Number(match.join('')) : 0;
+        return Number.isFinite(value) ? Math.max(max, value) : max;
+    }, 0);
+
+    return `ITM-${String(maxNumber + 1).padStart(4, '0')}`;
+}
+
+function generateColor(seed: number) {
+    const value = (seed * 2654435761) % 16777215;
+    return `#${Math.floor(value).toString(16).padStart(6, '0')}`;
+}
+
+function getNextAvailableColor(supplies: InventorySupply[]) {
+    const used = new Set(supplies.map((supply) => supply.tubeColor?.toLowerCase()).filter(Boolean));
+    for (let index = supplies.length + 1; index < supplies.length + 256; index += 1) {
+        const color = generateColor(index);
+        if (!used.has(color.toLowerCase())) return color;
+    }
+    return '#64748b';
+}
+
 export default function SuppliesPage() {
-    const [supplies, setSupplies] = useState<Supply[]>([]);
+    const [supplies, setSupplies] = useState<InventorySupply[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [addError, setAddError] = useState<string | null>(null);
+    const [refillError, setRefillError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
+    const [showRefillModal, setShowRefillModal] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All Categories');
     const [form, setForm] = useState({
         name: '',
         category: '',
+        color: '#64748b',
         currentStock: '',
         minStock: '',
         maxStock: '',
-        unit: '',
-        expiryDate: '',
+    });
+    const [refillForm, setRefillForm] = useState({
+        supplyId: '',
+        quantity: '',
     });
 
-    const normalizeSupplies = (list: any[]): Supply[] => {
-        return list.map((item: any) => ({
-            id: String(item?.id ?? item?.supplyId ?? ''),
-            name: String(item?.name ?? 'Unnamed Supply'),
-            category: String(item?.category ?? 'Other'),
-            tubeColor: item?.tubeColor ? String(item.tubeColor) : undefined,
-            currentStock: Number(item?.currentStock ?? item?.stockQuantity ?? 0),
-            minStock: Number(item?.minStock ?? item?.minimumStock ?? 0),
-            maxStock: Number(item?.maxStock ?? item?.maximumStock ?? 0),
-            unit: String(item?.unit ?? 'units'),
-            lastRestocked: String(item?.lastRestocked ?? item?.updatedAt ?? '-'),
-            expiryDate: String(item?.expiryDate ?? '-'),
-        }));
-    };
-
-    const fetchSupplies = async (showPageLoading = true) => {
+    const fetchSupplies = useCallback(async (showPageLoading = true) => {
         try {
             if (showPageLoading) setLoading(true);
             setError(null);
             const data = await getSupplies();
             const list = data?.content ?? data ?? [];
-            setSupplies(normalizeSupplies(Array.isArray(list) ? list : []));
-        } catch (err: any) {
-            setError(err?.message || 'Failed to load supplies.');
+            setSupplies(normalizeSupplies(Array.isArray(list) ? list as RawSupply[] : []));
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to load supplies.');
             setSupplies([]);
         } finally {
             if (showPageLoading) setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchSupplies(true);
-    }, []);
+    }, [fetchSupplies]);
 
     const categories = useMemo(() => {
         const dynamicCategories = Array.from(new Set(supplies.map((s) => s.category).filter(Boolean)));
@@ -70,23 +127,43 @@ export default function SuppliesPage() {
     const filtered = useMemo(() => {
         return supplies.filter((s) => {
             const q = searchQuery.toLowerCase();
-            const matchesSearch = !q || s.name.toLowerCase().includes(q);
+            const matchesSearch = !q || s.name.toLowerCase().includes(q) || s.itemNo?.toLowerCase().includes(q);
             const matchesCategory = categoryFilter === 'All Categories' || s.category === categoryFilter;
             return matchesSearch && matchesCategory;
         });
     }, [supplies, searchQuery, categoryFilter]);
 
     const lowStockCount = supplies.filter(s => s.currentStock < s.minStock).length;
+    const nextItemNo = useMemo(() => generateNextItemNo(supplies), [supplies]);
+    const usedColors = useMemo(() => new Set(supplies.map((supply) => supply.tubeColor?.toLowerCase()).filter(Boolean)), [supplies]);
 
     const resetForm = () => {
+        setAddError(null);
         setForm({
             name: '',
             category: '',
+            color: getNextAvailableColor(supplies),
             currentStock: '',
             minStock: '',
             maxStock: '',
-            unit: '',
-            expiryDate: '',
+        });
+    };
+
+    const handleColorChange = (color: string) => {
+        if (usedColors.has(color.toLowerCase())) {
+            setAddError('This item color is already used. Select a different color.');
+            return;
+        }
+
+        setAddError(null);
+        setForm((prev) => ({ ...prev, color }));
+    };
+
+    const resetRefillForm = () => {
+        setRefillError(null);
+        setRefillForm({
+            supplyId: supplies[0]?.id ?? '',
+            quantity: '',
         });
     };
 
@@ -95,37 +172,81 @@ export default function SuppliesPage() {
         const currentStock = Number(form.currentStock);
         const minStock = Number(form.minStock);
         const maxStock = Number(form.maxStock);
+        const nextName = form.name.trim();
 
-        if (!form.name.trim() || !form.category.trim() || !form.unit.trim()) {
-            setError('Name, category, and unit are required.');
+        if (!nextName || !form.category.trim()) {
+            setAddError('Name and category are required.');
+            return;
+        }
+        if (supplies.some((supply) => supply.name.trim().toLowerCase() === nextName.toLowerCase())) {
+            setAddError('An inventory item with this name already exists.');
+            return;
+        }
+        if (usedColors.has(form.color.toLowerCase())) {
+            setAddError('This item color is already used. Select a different color.');
             return;
         }
         if ([currentStock, minStock, maxStock].some((v) => Number.isNaN(v) || v < 0)) {
-            setError('Stock values must be valid non-negative numbers.');
+            setAddError('Stock values must be valid non-negative numbers.');
             return;
         }
         if (maxStock < minStock) {
-            setError('Max stock must be greater than or equal to min stock.');
+            setAddError('Max stock must be greater than or equal to min stock.');
             return;
         }
 
         try {
             setSubmitting(true);
-            setError(null);
+            setAddError(null);
             await createSupply({
-                name: form.name.trim(),
+                itemNo: nextItemNo,
+                itemNumber: nextItemNo,
+                name: nextName,
                 category: form.category.trim(),
                 currentStock,
                 minStock,
                 maxStock,
-                unit: form.unit.trim(),
-                expiryDate: form.expiryDate || undefined,
+                unit: DEFAULT_UNIT,
+                tubeColor: form.color,
             });
             setShowAddModal(false);
             resetForm();
             await fetchSupplies(false);
-        } catch (err: any) {
-            setError(err?.message || 'Failed to create supply item.');
+        } catch (err: unknown) {
+            setAddError(err instanceof Error ? err.message : 'Failed to create supply item.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleRefillSupply = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const selectedSupply = supplies.find((s) => s.id === refillForm.supplyId);
+        const quantity = Number(refillForm.quantity);
+
+        if (!selectedSupply) {
+            setRefillError('Select an inventory item to refill.');
+            return;
+        }
+        if (Number.isNaN(quantity) || quantity <= 0) {
+            setRefillError('Refill quantity must be greater than zero.');
+            return;
+        }
+
+        try {
+            setSubmitting(true);
+            setRefillError(null);
+            await updateSupply(selectedSupply.id, {
+                ...selectedSupply,
+                currentStock: selectedSupply.currentStock + quantity,
+                stockQuantity: selectedSupply.currentStock + quantity,
+                lastRestocked: new Date().toISOString().slice(0, 10),
+            });
+            setShowRefillModal(false);
+            resetRefillForm();
+            await fetchSupplies(false);
+        } catch (err: unknown) {
+            setRefillError(err instanceof Error ? err.message : 'Failed to refill inventory item.');
         } finally {
             setSubmitting(false);
         }
@@ -156,11 +277,26 @@ export default function SuppliesPage() {
                         </div>
                     )}
                     <button
-                        onClick={() => setShowAddModal(true)}
+                        onClick={() => {
+                            setForm((prev) => ({ ...prev, color: getNextAvailableColor(supplies) }));
+                            setShowAddModal(true);
+                            setAddError(null);
+                        }}
                         className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-sm font-semibold rounded-xl hover:bg-primary/90 transition-colors"
                     >
                         <span className="material-icons text-base">add</span>
-                        Add Inventory
+                        Add New Item
+                    </button>
+                    <button
+                        onClick={() => {
+                            setRefillForm((prev) => ({ ...prev, supplyId: prev.supplyId || supplies[0]?.id || '' }));
+                            setShowRefillModal(true);
+                            setRefillError(null);
+                        }}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors"
+                    >
+                        <span className="material-icons text-base">inventory_2</span>
+                        Refill Item
                     </button>
                 </div>
             </div>
@@ -181,6 +317,15 @@ export default function SuppliesPage() {
                             </button>
                         </div>
                         <form onSubmit={handleCreateSupply} className="space-y-3">
+                            {addError && (
+                                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                                    {addError}
+                                </div>
+                            )}
+                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Item No</p>
+                                <p className="text-sm font-semibold text-slate-700">{nextItemNo}</p>
+                            </div>
                             <input
                                 type="text"
                                 placeholder="Item name"
@@ -195,8 +340,29 @@ export default function SuppliesPage() {
                                 className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                                 value={form.category}
                                 onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+                                list="supply-categories"
                                 required
                             />
+                            <datalist id="supply-categories">
+                                {categories.filter((category) => category !== 'All Categories').map((category) => (
+                                    <option key={category} value={category} />
+                                ))}
+                            </datalist>
+                            <div className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
+                                <input
+                                    type="color"
+                                    className="h-9 w-12 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
+                                    value={form.color}
+                                    onChange={(e) => handleColorChange(e.target.value)}
+                                    aria-label="Item color"
+                                />
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Item Color</p>
+                                    <p className={`text-sm font-semibold ${usedColors.has(form.color.toLowerCase()) ? 'text-red-600' : 'text-slate-700'}`}>
+                                        {form.color.toUpperCase()}{usedColors.has(form.color.toLowerCase()) ? ' already used' : ''}
+                                    </p>
+                                </div>
+                            </div>
                             <div className="grid grid-cols-3 gap-2">
                                 <input
                                     type="number"
@@ -226,22 +392,6 @@ export default function SuppliesPage() {
                                     required
                                 />
                             </div>
-                            <div className="grid grid-cols-2 gap-2">
-                                <input
-                                    type="text"
-                                    placeholder="Unit (e.g., tubes)"
-                                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                                    value={form.unit}
-                                    onChange={(e) => setForm((prev) => ({ ...prev, unit: e.target.value }))}
-                                    required
-                                />
-                                <input
-                                    type="date"
-                                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                                    value={form.expiryDate}
-                                    onChange={(e) => setForm((prev) => ({ ...prev, expiryDate: e.target.value }))}
-                                />
-                            </div>
                             <div className="flex items-center justify-end gap-2 pt-2">
                                 <button
                                     type="button"
@@ -262,6 +412,92 @@ export default function SuppliesPage() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {showRefillModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+                    <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 p-5">
+                        <div className="flex items-center justify-between mb-4">
+                            <h2 className="text-lg font-bold text-slate-800">Refill Inventory Item</h2>
+                            <button
+                                onClick={() => {
+                                    setShowRefillModal(false);
+                                    resetRefillForm();
+                                }}
+                                className="p-1 rounded-lg hover:bg-slate-100"
+                            >
+                                <span className="material-icons text-slate-500">close</span>
+                            </button>
+                        </div>
+                        {supplies.length === 0 ? (
+                            <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-700">
+                                No inventory items are available to refill.
+                            </div>
+                        ) : (
+                            <form onSubmit={handleRefillSupply} className="space-y-3">
+                                {refillError && (
+                                    <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                                        {refillError}
+                                    </div>
+                                )}
+                                <select
+                                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    value={refillForm.supplyId}
+                                    onChange={(e) => setRefillForm((prev) => ({ ...prev, supplyId: e.target.value }))}
+                                    required
+                                >
+                                    <option value="">Select inventory item</option>
+                                    {supplies.map((supply) => (
+                                        <option key={supply.id} value={supply.id}>
+                                            {supply.itemNo ? `${supply.itemNo} - ` : ''}{supply.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                {refillForm.supplyId && (() => {
+                                    const selectedSupply = supplies.find((supply) => supply.id === refillForm.supplyId);
+                                    if (!selectedSupply) return null;
+
+                                    return (
+                                        <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-sm text-slate-600">
+                                            {selectedSupply.tubeColor && <span className="w-4 h-4 rounded-full border border-white shadow-sm" style={{ backgroundColor: selectedSupply.tubeColor }} />}
+                                            <span>Current stock: {selectedSupply.currentStock} {selectedSupply.unit}</span>
+                                        </div>
+                                    );
+                                })()}
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        placeholder="Refill quantity"
+                                        className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                        value={refillForm.quantity}
+                                        onChange={(e) => setRefillForm((prev) => ({ ...prev, quantity: e.target.value }))}
+                                        required
+                                    />
+                                </div>
+                                <div className="flex items-center justify-end gap-2 pt-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowRefillModal(false);
+                                            resetRefillForm();
+                                        }}
+                                        className="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={submitting}
+                                        className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-60"
+                                    >
+                                        {submitting ? 'Refilling...' : 'Refill Item'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
                     </div>
                 </div>
             )}
@@ -290,10 +526,10 @@ export default function SuppliesPage() {
                         <div key={supply.id} className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                             <div className="flex items-start justify-between mb-3">
                                 <div className="flex items-center gap-2">
-                                    {supply.tubeColor && <div className={`w-4 h-4 rounded-full ${supply.tubeColor} border border-white shadow-sm`} />}
+                                    {supply.tubeColor && <div className="w-4 h-4 rounded-full border border-white shadow-sm" style={{ backgroundColor: supply.tubeColor }} />}
                                     <div>
                                         <p className="font-semibold text-slate-700">{supply.name}</p>
-                                        <p className="text-xs text-slate-400">{supply.category}</p>
+                                        <p className="text-xs text-slate-400">{supply.itemNo ? `${supply.itemNo} - ` : ''}{supply.category}</p>
                                     </div>
                                 </div>
                                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold ${status.color}`}>
@@ -314,13 +550,13 @@ export default function SuppliesPage() {
 
                             <div className="flex items-center justify-between text-xs text-slate-400">
                                 <span>Min: {supply.minStock}</span>
-                                <span>Exp: {supply.expiryDate}</span>
+                                <span>Last restocked: {supply.lastRestocked}</span>
                             </div>
 
                             {supply.currentStock < supply.minStock && (
-                                <button onClick={() => alert(`Reorder ${supply.name}`)} className="mt-3 w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-50 text-amber-700 text-xs font-bold rounded-xl border border-amber-200 hover:bg-amber-100 transition-colors">
+                                <div className="mt-3 w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-50 text-amber-700 text-xs font-bold rounded-xl border border-amber-200">
                                     <span className="material-icons text-sm">shopping_cart</span>Reorder
-                                </button>
+                                </div>
                             )}
                         </div>
                     );

@@ -31,10 +31,14 @@ export default function AllOrdersPage() {
                 // Fetch a large page to support client-side filtering
                 const data = await getOrders(0, 100);
                 const list = data?.content ?? data ?? [];
-                const normalizedOrders = (Array.isArray(list) ? list : []).map((order: any) => ({
-                    ...order,
-                    totalAmount: Number(order?.totalAmount ?? order?.subtotal ?? 0),
-                }));
+                const normalizedOrders = (Array.isArray(list) ? list : []).map((order: any) => {
+                    const subtotal = (order.tests ?? []).reduce((sum: number, t: any) => sum + (t.price ?? 0), 0);
+                    const serviceCharge = subtotal * 0.05;
+                    return {
+                        ...order,
+                        totalAmount: subtotal + serviceCharge,
+                    };
+                });
                 setOrders(normalizedOrders);
             } catch (err: any) {
                 setError(err?.message || 'Failed to load orders.');
@@ -47,7 +51,7 @@ export default function AllOrdersPage() {
 
     // ── Stats ──────────────────────────────────────────────────────────────────
     const stats = {
-        total: orders.length,
+        total: orders.filter(o => o.status !== 'CANCELLED').length,
         pending: orders.filter(o => o.status === 'PENDING').length,
         inProgress: orders.filter(o => o.status === 'IN_PROGRESS').length,
         completed: orders.filter(o => o.status === 'COMPLETED').length,
@@ -174,8 +178,8 @@ export default function AllOrdersPage() {
                         <thead>
                             <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
                                 <th className="px-5 py-3 border-b border-slate-100 bg-slate-50/50">Order ID</th>
-                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient ID</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Patient</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Date</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Tests</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Total</th>
@@ -196,11 +200,11 @@ export default function AllOrdersPage() {
                                 paginated.map((order) => (
                                     <tr key={order.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
                                         <td className="px-5 py-3 font-semibold text-primary">{order.orderId}</td>
+                                        <td className="px-4 py-3 text-slate-500">{order.patientId}</td>
                                         <td className="px-4 py-3">
                                             <p className="font-medium text-slate-700">{order.patientName}</p>
                                             <p className="text-xs text-slate-400">{order.patientAge}Y • {order.patientGender}</p>
                                         </td>
-                                        <td className="px-4 py-3 text-slate-500">{order.patientId}</td>
                                         <td className="px-4 py-3 text-slate-500">{formatDate(order.orderDate)}</td>
                                         <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">
                                             {(order.tests ?? []).map(t => t.testName).join(', ')}
