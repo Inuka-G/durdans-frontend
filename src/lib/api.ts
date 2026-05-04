@@ -250,6 +250,428 @@ export const logRevenueReportAccess = async (payload: { event: 'VIEW' | 'EXPORT'
     await axiosInstance.post('/api/v1/audit-logs/revenue-report-access', payload);
 };
 
+// --- Verification & Clinical Authorization ---
+
+export interface TestResultParameter {
+    parameterCode: string;
+    parameterName: string;
+    resultValue?: number | null;
+    resultText?: string | null;
+    unit?: string | null;
+    referenceRangeLow?: number | null;
+    referenceRangeHigh?: number | null;
+    flag?: string | null;
+}
+
+export interface PreviousVisitSummary {
+    resultId: string;
+    sampleId: string;
+    status?: string | null;
+    visitedAt?: string | null;
+    parameterCount?: number | null;
+    abnormalCount?: number | null;
+    criticalCount?: number | null;
+}
+
+export interface TestResultSummary {
+    resultId: string;
+    status?: string | null;
+    patientName?: string | null;
+    testType?: string | null;
+    mltName?: string | null;
+    qcStatus?: string | null;
+    flag?: string | null;
+    createdAt?: string | null;
+    updatedAt?: string | null;
+    technicianName?: string | null;
+    pathologistName?: string | null;
+    returnReason?: string | null;
+}
+
+export interface TestResultDetail {
+    resultId: string;
+    status?: string | null;
+    patientName?: string | null;
+    patientAge?: number | null;
+    patientGender?: string | null;
+    testType?: string | null;
+    priority?: string | null;
+    createdAt?: string | null;
+    updatedAt?: string | null;
+    mltName?: string | null;
+    supervisorName?: string | null;
+    technicianName?: string | null;
+    pathologistName?: string | null;
+    authorizedAt?: string | null;
+    parameters: TestResultParameter[];
+    previousVisits?: PreviousVisitSummary[] | null;
+    clinicalNote?: string | null;
+    mltNotes?: string | null;
+    supervisorNote?: string | null;
+}
+
+export interface TestResultPage {
+    content: TestResultSummary[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+}
+
+export interface VerificationPayload {
+    resultId?: string;
+    status?: string;
+    mltNotes?: string;
+    supervisorNote?: string;
+}
+
+export interface BulkVerificationPayload {
+    resultIds: string[];
+    status?: string;
+    mltNotes?: string;
+}
+
+export interface BulkVerificationBatch {
+    batchId: string;
+    batchName: string;
+    batchCode: string;
+    department: string;
+    totalResults: number;
+    safeForApproval: number;
+    exceptions: number;
+    updatedAt?: string | null;
+    resultIds: string[];
+    reviewResultIds: string[];
+}
+
+export interface VerificationHistoryItem {
+    resultId: string;
+    actionType?: string | null;
+    testName?: string | null;
+    actionSummary?: string | null;
+    performedBy?: string | null;
+    actionAt?: string | null;
+    notes?: string | null;
+    updatedAt?: string | null;
+}
+
+export interface VerificationHistoryPage {
+    content: VerificationHistoryItem[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+}
+
+export interface HistoryQueryParams {
+    actionType?: string;
+    search?: string;
+}
+
+export interface ClinicalAuthorizationPayload {
+    resultId?: string;
+    status?: string;
+    clinicalNote?: string;
+    signatureConfirmed?: boolean;
+}
+
+export interface ReturnToMltPayload {
+    resultId?: string;
+    status?: string;
+    returnReason: string;
+}
+
+export const getPendingVerificationResults = async (page = 0, size = 10) => {
+    const response = await axiosInstance.get('/api/v1/verification/pending', {
+        params: { page, size }
+    });
+    return response.data as TestResultPage;
+};
+
+export const getVerificationResultDetails = async (resultId: string) => {
+    const response = await axiosInstance.get(`/api/v1/verification/${resultId}`);
+    return response.data as TestResultDetail;
+};
+
+export const approveTechnically = async (resultId: string, payload: VerificationPayload = {}) => {
+    const response = await axiosInstance.post(`/api/v1/verification/${resultId}/verify`, payload);
+    return response.data as TestResultDetail;
+};
+
+export const rejectTechnically = async (resultId: string, payload: VerificationPayload = {}) => {
+    const response = await axiosInstance.post(`/api/v1/verification/${resultId}/reject`, payload);
+    return response.data as TestResultDetail;
+};
+
+export const bulkApproveTechnically = async (payload: BulkVerificationPayload) => {
+    const response = await axiosInstance.post('/api/v1/verification/bulk-verify', payload);
+    return response.data as Record<string, string>;
+};
+
+export const getBulkVerificationWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/verification/bulk/worklist');
+    return response.data as BulkVerificationBatch[];
+};
+
+export const getVerificationHistory = async (
+    page = 0,
+    size = 10,
+    filters: HistoryQueryParams = {}
+) => {
+    const response = await axiosInstance.get('/api/v1/verification/history', {
+        params: {
+            page,
+            size,
+            actionType: filters.actionType,
+            search: filters.search
+        }
+    });
+    return response.data as VerificationHistoryPage;
+};
+
+export const getPendingClinicalResults = async (page = 0, size = 10) => {
+    const response = await axiosInstance.get('/api/v1/clinical/pending', {
+        params: { page, size }
+    });
+    return response.data as TestResultPage;
+};
+
+export const getClinicalResultDetails = async (resultId: string) => {
+    const response = await axiosInstance.get(`/api/v1/clinical/${resultId}`);
+    return response.data as TestResultDetail;
+};
+
+export const getClinicalHistory = async (
+    page = 0,
+    size = 10,
+    filters: HistoryQueryParams = {}
+) => {
+    const response = await axiosInstance.get('/api/v1/clinical/history', {
+        params: {
+            page,
+            size,
+            actionType: filters.actionType,
+            search: filters.search
+        }
+    });
+    return response.data as VerificationHistoryPage;
+};
+
+export const authorizeClinical = async (
+    resultId: string,
+    payload: ClinicalAuthorizationPayload = {}
+) => {
+    const response = await axiosInstance.post(`/api/v1/clinical/${resultId}/authorize`, payload);
+    return response.data as TestResultDetail;
+};
+
+export const returnForRecheck = async (resultId: string, payload: ReturnToMltPayload) => {
+    const response = await axiosInstance.post(`/api/v1/clinical/${resultId}/return`, payload);
+    return response.data as TestResultDetail;
+};
+
+// --- MLT & Reception ---
+
+export type RejectionReason =
+    | 'HEMOLYZED'
+    | 'INSUFFICIENT_VOLUME'
+    | 'WRONG_CONTAINER'
+    | 'CLOTTED'
+    | 'CONTAMINATED'
+    | 'UNLABELED'
+    | 'OTHER';
+
+export interface MltWorklistItem {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    patientId: string;
+    testName: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    status: string;
+    collectedAt?: string | null;
+}
+
+export interface SampleRejectRequest {
+    rejectionReason: RejectionReason;
+    rejectionNotes?: string;
+}
+
+export interface ResultParameter {
+    parameterId: string;
+    parameterName: string;
+    result: string | null;
+    unit: string | null;
+    refLow: number | null;
+    refHigh: number | null;
+    flag: string | null;
+}
+
+export interface SampleResults {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    status: string;
+    mltNotes: string | null;
+    results: ResultParameter[];
+}
+
+export interface SubmitResultsRequest {
+    sampleId: string;
+    results: Array<{
+        parameterId: string;
+        result: string;
+        flag?: string;
+    }>;
+    mltNotes?: string;
+}
+
+export interface VerificationPendingItem {
+    sampleId: string;
+    barcode: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    status: string;
+    flag: string | null;
+    mltName: string | null;
+    submittedAt: string | number | null;
+}
+
+export interface MltAllWorklistItem {
+    sampleId: string;
+    barcode: string;
+    orderId: string;
+    patientId: string;
+    patientName: string;
+    testName: string;
+    department: string;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    status: string;
+    collectedAt: string | null;
+}
+
+export interface SampleReprintItem {
+    id: string;
+    sampleId: string;
+    orderId: string | null;
+    priority: 'STAT' | 'URGENT' | 'NORMAL';
+    testType: string | null;
+    testCodes: string[] | null;
+    tubeTypes: string[] | null;
+    waitTimeMinutes: number;
+    status: string;
+    patient: {
+        pid: string | null;
+    } | null;
+    collectedAt: string | null;
+    collectedBy: string | null;
+    rejectionReason?: string | null;
+}
+
+export interface QcRunItem {
+    id: string;
+    instrument: string;
+    testGroup: string;
+    level: string;
+    result: string;
+    expected: string;
+    sd: string;
+    status: 'PASS' | 'WARN' | 'FAIL';
+    performedBy: string;
+    timestamp: string;
+}
+
+export interface QcDashboardData {
+    totalRuns: number;
+    passed: number;
+    warnings: number;
+    failures: number;
+    runs: QcRunItem[];
+}
+
+export interface InstrumentStatusItem {
+    id: string;
+    name: string;
+    type: string;
+    model: string;
+    serial: string;
+    status: 'online' | 'offline' | 'busy';
+    lastSync: string;
+    testsToday: number;
+    location: string;
+    qcStatus: 'PASS' | 'WARN' | 'FAIL';
+}
+
+export const getReceptionSamples = async () => {
+    const response = await axiosInstance.get('/api/v1/reception/samples');
+    return response.data as MltWorklistItem[];
+};
+
+export const searchSamplesForReprint = async (query: string) => {
+    const response = await axiosInstance.get('/api/v1/reception/samples/search', {
+        params: { query },
+    });
+    return response.data as SampleReprintItem[];
+};
+
+export const acceptSample = async (id: string) => {
+    await axiosInstance.post(`/api/v1/reception/samples/${id}/accept`);
+};
+
+export const rejectSample = async (id: string, payload: SampleRejectRequest) => {
+    await axiosInstance.post(`/api/v1/reception/samples/${id}/reject`, payload);
+};
+
+export const getMltWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/worklist');
+    return response.data as MltWorklistItem[];
+};
+
+export const getMltAllWorklist = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/all-worklist');
+    return response.data as MltAllWorklistItem[];
+};
+
+export const getQcDashboard = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/qc-dashboard');
+    return response.data as QcDashboardData;
+};
+
+export const getInstruments = async () => {
+    const response = await axiosInstance.get('/api/v1/mlt/instruments');
+    return response.data as InstrumentStatusItem[];
+};
+
+export const syncInstrument = async (id: string) => {
+    const response = await axiosInstance.post(`/api/v1/mlt/instruments/${id}/sync`);
+    return response.data as InstrumentStatusItem;
+};
+
+export const getSampleResults = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/mlt/samples/${id}/results`);
+    return response.data as SampleResults;
+};
+
+export const saveDraftResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/draft`, payload);
+};
+
+export const submitResults = async (id: string, payload: SubmitResultsRequest) => {
+    await axiosInstance.post(`/api/v1/mlt/samples/${id}/results`, payload);
+};
+
+export const getVerificationPendingSamples = async () => {
+    const response = await axiosInstance.get('/api/v1/verification/pending');
+    return response.data as VerificationPendingItem[];
+};
+
 // ============ LAB TESTS ============
 export const getLabTests = async () => {
     const response = await axiosInstance.get('/api/v1/tests');
@@ -343,7 +765,7 @@ export const collectSample = async (sampleId: string, data: { notes?: string }) 
     return response.data.data;
 };
 
-export const rejectSample = async (sampleId: string, data: {
+export const rejectPhlebotomySample = async (sampleId: string, data: {
     rejectionReason: string;
     rejectionNotes?: string;
 }) => {

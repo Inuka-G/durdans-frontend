@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PRIORITY_COLORS, TUBE_COLOR_MAP, formatStatusLabel } from '@/constants/sample-lifecycle';
-import { collectSample, getPhlebotomyStats, getPhlebotomyWorklist, rejectSample } from '@/lib/api';
+import { collectSample, getPhlebotomyStats, getPhlebotomyWorklist, rejectPhlebotomySample } from '@/lib/api';
 import type { Sample, TubeType } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
@@ -170,7 +170,7 @@ export default function PhlebotomyWorklistPage() {
         try {
             setRejectionError('');
             setActionLoadingId(rejectingSample.id);
-            await rejectSample(rejectingSample.id, {
+            await rejectPhlebotomySample(rejectingSample.id, {
                 rejectionReason,
                 rejectionNotes: notes,
             });
