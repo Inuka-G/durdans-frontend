@@ -531,7 +531,7 @@ export default function CreateTestOrderPage() {
                                 {isSubmitting ? 'Creating Order...' : 'Create Order'}
                             </button>
                             <button
-                                onClick={() => router.push('/orders-billing')}
+                                onClick={() => router.push('/orders-billing/orders')}
                                 className="w-full py-3 bg-white text-slate-600 border border-slate-200 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-colors"
                             >
                                 Cancel

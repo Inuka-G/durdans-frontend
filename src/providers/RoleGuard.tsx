@@ -11,7 +11,9 @@ const URL_MAP: Record<string, string> = {
     "/lab-supervision": "/verification/pending",
     "/pathology": "/clinical/worklist",
     "/report-dispatch": "/dispatch/dashboard",
+    "/orders-billing": "/orders-billing/create-order",
 };
+
 
 // Maps backend linkUrl to the frontend route prefix it grants access to
 const PREFIX_MAP: Record<string, string[]> = {
