@@ -22,6 +22,7 @@ export default function TopNav() {
         "/lab-supervision": "/verification/pending",
         "/pathology": "/clinical/worklist",
         "/report-dispatch": "/dispatch/dashboard",
+        "/orders-billing": "/orders-billing/create-order",
     };
 
     // Module prefix for active-tab highlighting
@@ -113,7 +114,7 @@ export default function TopNav() {
             }
         }
         loadMetadata();
-    }, []);
+    }, [pathname]);
 
     return (
         <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50">

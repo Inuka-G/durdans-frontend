@@ -79,7 +79,7 @@ type RevenueAnalyticsExport = {
     chartData: Array<{ label: string; revenue: number; collections: number }>;
     paymentMethods: Array<{ name: string; value: number; color: string }>;
     categoryRevenue: Array<{ category: string; revenue: number; orders: number }>;
-    topTests: Array<{ name: string; orders: number; revenue: number; trend: string; up: boolean }>;
+    topTests: Array<{ name: string; orders: number; revenue: number; trend: string; up: boolean | null }>;
     stats: {
         totalRevenue: number;
         totalCollections: number;
@@ -172,6 +172,15 @@ function extractLineRevenue(test: any): number {
     if (totalPrice > 0) return totalPrice;
     const unit = toNumber(test?.unitPrice ?? test?.price ?? test?.unit_cost);
     return unit * qty;
+}
+
+function formatTrend(current: number, previous: number): { trend: string; up: boolean | null } {
+    if (previous <= 0) return { trend: 'N/A', up: null };
+    const change = ((current - previous) / previous) * 100;
+    return {
+        trend: `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`,
+        up: change >= 0,
+    };
 }
 
 function extractList(payload: any): any[] {
@@ -516,14 +525,13 @@ export default function RevenueAnalysisPage() {
 
         const prevStart = new Date(startDate);
         prevStart.setDate(startDate.getDate() - periodDays);
-        const previousRevenue = bills
-            .filter((bill) => {
-                const dateValue = extractDateValue(bill);
-                if (!dateValue) return false;
-                const dt = new Date(dateValue);
-                return !Number.isNaN(dt.getTime()) && dt >= prevStart && dt < startDate;
-            })
-            .reduce((sum, b) => sum + toNumber(b.totalAmount), 0);
+        const previousPeriodBills = bills.filter((bill) => {
+            const dateValue = extractDateValue(bill);
+            if (!dateValue) return false;
+            const dt = new Date(dateValue);
+            return !Number.isNaN(dt.getTime()) && dt >= prevStart && dt < startDate;
+        });
+        const previousRevenue = previousPeriodBills.reduce((sum, b) => sum + toNumber(b.totalAmount), 0);
         const growthRaw = previousRevenue > 0 ? ((totalRevenue - previousRevenue) / previousRevenue) * 100 : 0;
         const growth = `${growthRaw >= 0 ? '+' : ''}${growthRaw.toFixed(1)}%`;
 
@@ -573,6 +581,7 @@ export default function RevenueAnalysisPage() {
 
         const categoryMap = new Map<string, { revenue: number; orders: number }>();
         const testMap = new Map<string, { revenue: number; orders: number }>();
+        const previousTestMap = new Map<string, { revenue: number; orders: number }>();
 
         const eligibleBills = inPeriodBills.filter((b) => !isCancelledOrder(b));
         for (const bill of eligibleBills) {
@@ -595,12 +604,32 @@ export default function RevenueAnalysisPage() {
             }
         }
 
+        const previousEligibleBills = previousPeriodBills.filter((b) => !isCancelledOrder(b));
+        for (const bill of previousEligibleBills) {
+            for (const test of bill.tests ?? []) {
+                const testName = extractTestName(test);
+                const lineRevenue = extractLineRevenue(test);
+                const t = previousTestMap.get(testName) ?? { revenue: 0, orders: 0 };
+                t.revenue += lineRevenue;
+                t.orders += 1;
+                previousTestMap.set(testName, t);
+            }
+        }
+
         const categoryRevenue = Array.from(categoryMap.entries())
             .map(([category, v]) => ({ category, revenue: v.revenue, orders: v.orders }))
             .sort((a, b) => b.revenue - a.revenue);
 
         const topTests = Array.from(testMap.entries())
-            .map(([name, v]) => ({ name, orders: v.orders, revenue: v.revenue, trend: 'N/A', up: true }))
+            .map(([name, v]) => {
+                const previous = previousTestMap.get(name);
+                return {
+                    name,
+                    orders: v.orders,
+                    revenue: v.revenue,
+                    ...formatTrend(v.revenue, previous?.revenue ?? 0),
+                };
+            })
             .sort((a, b) => b.revenue - a.revenue)
             .slice(0, 5);
 
@@ -848,8 +877,10 @@ export default function RevenueAnalysisPage() {
                                     <td className="py-2.5 text-right text-slate-500">{test.orders}</td>
                                     <td className="py-2.5 text-right font-semibold text-slate-700">{formatCurrency(test.revenue)}</td>
                                     <td className="py-2.5 text-right">
-                                        <span className={`inline-flex items-center text-xs font-bold ${test.up ? 'text-emerald-600' : 'text-red-500'}`}>
-                                            <span className="material-icons text-sm">{test.up ? 'arrow_upward' : 'arrow_downward'}</span>
+                                        <span className={`inline-flex items-center text-xs font-bold ${test.up === null ? 'text-slate-400' : test.up ? 'text-emerald-600' : 'text-red-500'}`}>
+                                            {test.up !== null && (
+                                                <span className="material-icons text-sm">{test.up ? 'arrow_upward' : 'arrow_downward'}</span>
+                                            )}
                                             {test.trend}
                                         </span>
                                     </td>

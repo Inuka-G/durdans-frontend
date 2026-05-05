@@ -192,10 +192,10 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                                     The lab records have been updated and this order will no longer appear in the daily processing queue.
                                 </p>
                                 <button
-                                    onClick={() => router.push('/orders-billing')}
+                                    onClick={() => router.push('/orders-billing/orders')}
                                     className="mt-4 px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors"
                                 >
-                                    Return to Dashboard
+                                    Return to Orders
                                 </button>
                             </div>
                         </div>
