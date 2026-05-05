@@ -11,6 +11,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { PRIORITY_COLORS, formatStatusLabel as formatEnumTokenLabel } from '@/constants/sample-lifecycle';
+import { formatDisplayId } from '@/lib/format-id';
 
 const formatReferenceRange = (low?: number | null, high?: number | null) => {
     if (low == null || high == null) {
@@ -475,7 +476,7 @@ export default function ReviewCasePage() {
                             Reviewing Case
                         </span>
                         <span className="px-2.5 py-1 bg-slate-100/80 rounded-md text-xs font-bold text-slate-600 font-mono border border-slate-200">
-                            {resultId}
+                            {formatDisplayId(resultId, 'RES')}
                         </span>
                         <span className="text-base font-bold text-slate-800">
                             {resultDetail.patientName ?? 'Unknown patient'}

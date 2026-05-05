@@ -229,14 +229,24 @@ export default function MLTAllWorklistPage() {
                                                         </span>
                                                     </td>
                                                     <td className="px-4 py-3 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => router.push(`/mlt/result-entry?sampleId=${sample.sampleId}`)}
-                                                            className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
-                                                        >
-                                                            <span className="material-icons text-sm mr-1 align-middle">visibility</span>
-                                                            View
-                                                        </button>
+                                                        <div className="flex justify-end gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.push(`/mlt/result-entry?sampleId=${sample.sampleId}`)}
+                                                                className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
+                                                            >
+                                                                <span className="material-icons text-sm mr-1 align-middle">visibility</span>
+                                                                View
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.push(`/mlt/result-entry?sampleId=${sample.sampleId}&tab=history`)}
+                                                                className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-lg hover:bg-slate-700 transition-colors"
+                                                            >
+                                                                <span className="material-icons text-sm mr-1 align-middle">history</span>
+                                                                History
+                                                            </button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))

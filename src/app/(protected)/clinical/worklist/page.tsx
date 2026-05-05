@@ -6,6 +6,7 @@ import {
     getPendingClinicalResults,
     TestResultSummary,
 } from "@/lib/api";
+import { formatDisplayId } from "@/lib/format-id";
 
 const PAGE_SIZE = 10;
 const FETCH_PAGE_SIZE = 100;
@@ -69,14 +70,16 @@ const getFlagBadge = (flag?: string | null) => {
     );
 };
 
-type ClinicalFilter = "ALL" | "PENDING" | "FLAGGED" | "CRITICAL";
+type FlagFilter = "ALL" | "FLAGGED" | "CRITICAL" | "HIGH" | "LOW" | "NORMAL";
+type PriorityFilter = "ALL" | "STAT" | "URGENT" | "NORMAL";
 
 export default function ClinicalWorklistPage() {
     const router = useRouter();
     const [results, setResults] = useState<TestResultSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [filter, setFilter] = useState<ClinicalFilter>("ALL");
+    const [flagFilter, setFlagFilter] = useState<FlagFilter>("ALL");
+    const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("ALL");
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(0);
 
@@ -120,28 +123,43 @@ export default function ClinicalWorklistPage() {
     const criticalCount = results.filter(
         (result) => result.flag === "CRITICAL_HIGH" || result.flag === "CRITICAL_LOW"
     ).length;
+    const priorityCounts = {
+        STAT: results.filter((result) => result.priorityLevel === "STAT").length,
+        URGENT: results.filter((result) => result.priorityLevel === "URGENT").length,
+        NORMAL: results.filter((result) => result.priorityLevel === "NORMAL").length,
+    };
 
     const filteredResults = useMemo(() => {
         const query = search.trim().toLowerCase();
 
         return results.filter((result) => {
-            const matchesFilter =
-                filter === "ALL" ||
-                (filter === "PENDING" && result.status === "TECHNICALLY_VERIFIED") ||
-                (filter === "FLAGGED" && !!result.flag && result.flag !== "NORMAL") ||
-                (filter === "CRITICAL" &&
-                    (result.flag === "CRITICAL_HIGH" || result.flag === "CRITICAL_LOW"));
+            const resultFlag = result.flag ?? "NORMAL";
+            const matchesFlag =
+                flagFilter === "ALL" ||
+                (flagFilter === "NORMAL" && resultFlag === "NORMAL") ||
+                (flagFilter === "FLAGGED" && resultFlag !== "NORMAL") ||
+                (flagFilter === "CRITICAL" &&
+                    (resultFlag === "CRITICAL_HIGH" || resultFlag === "CRITICAL_LOW")) ||
+                (flagFilter === "HIGH" && (resultFlag === "HIGH" || resultFlag === "CRITICAL_HIGH")) ||
+                (flagFilter === "LOW" && (resultFlag === "LOW" || resultFlag === "CRITICAL_LOW"));
+
+            const matchesPriority =
+                priorityFilter === "ALL" || result.priorityLevel === priorityFilter;
+
+            const displayResultId = formatDisplayId(result.resultId, "RES").toLowerCase();
 
             const matchesSearch =
                 query.length === 0 ||
                 result.resultId.toLowerCase().includes(query) ||
+                displayResultId.includes(query) ||
                 (result.patientName ?? "").toLowerCase().includes(query) ||
                 (result.testType ?? "").toLowerCase().includes(query) ||
-                (result.technicianName ?? "").toLowerCase().includes(query);
+                (result.technicianName ?? "").toLowerCase().includes(query) ||
+                (result.priorityLevel ?? "").toLowerCase().includes(query);
 
-            return matchesFilter && matchesSearch;
+            return matchesFlag && matchesPriority && matchesSearch;
         });
-    }, [filter, results, search]);
+    }, [flagFilter, priorityFilter, results, search]);
 
     const totalPages = Math.max(1, Math.ceil(filteredResults.length / PAGE_SIZE));
     const paginatedResults = useMemo(() => {
@@ -151,7 +169,7 @@ export default function ClinicalWorklistPage() {
 
     useEffect(() => {
         setPage(0);
-    }, [filter, search]);
+    }, [flagFilter, priorityFilter, search]);
 
     useEffect(() => {
         if (page > totalPages - 1) {
@@ -213,21 +231,23 @@ export default function ClinicalWorklistPage() {
                     <div className="flex flex-wrap items-center gap-2">
                         {[
                             { id: "ALL" as const, label: "All", count: results.length },
-                            { id: "PENDING" as const, label: "Pending", count: pendingCount },
                             { id: "FLAGGED" as const, label: "Flagged", count: flaggedCount },
                             { id: "CRITICAL" as const, label: "Critical Cases", count: criticalCount },
+                            { id: "HIGH" as const, label: "High", count: results.filter((result) => result.flag === "HIGH" || result.flag === "CRITICAL_HIGH").length },
+                            { id: "LOW" as const, label: "Low", count: results.filter((result) => result.flag === "LOW" || result.flag === "CRITICAL_LOW").length },
+                            { id: "NORMAL" as const, label: "Normal", count: results.filter((result) => !result.flag || result.flag === "NORMAL").length },
                         ].map((item) => (
                             <button
                                 key={item.id}
-                                onClick={() => setFilter(item.id)}
-                                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors border ${filter === item.id
+                                onClick={() => setFlagFilter(item.id)}
+                                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors border ${flagFilter === item.id
                                     ? "bg-primary text-white border-primary"
                                     : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                                     }`}
                             >
                                 {item.label}
                                 <span
-                                    className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${filter === item.id
+                                    className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${flagFilter === item.id
                                         ? "bg-white/20 text-white"
                                         : "bg-slate-100 text-slate-500"
                                         }`}
@@ -237,6 +257,17 @@ export default function ClinicalWorklistPage() {
                             </button>
                         ))}
                     </div>
+
+                    <select
+                        value={priorityFilter}
+                        onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                        <option value="ALL">All priorities ({results.length})</option>
+                        <option value="STAT">STAT ({priorityCounts.STAT})</option>
+                        <option value="URGENT">Urgent ({priorityCounts.URGENT})</option>
+                        <option value="NORMAL">Normal ({priorityCounts.NORMAL})</option>
+                    </select>
 
                     <div className="relative xl:ml-auto flex-1 xl:max-w-[420px]">
                         <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">
@@ -262,6 +293,7 @@ export default function ClinicalWorklistPage() {
                                 <th className="px-4 py-4 border-b border-slate-100">Patient</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Test Group</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Verified By</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Priority</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Flag</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Status</th>
                                 <th className="px-6 py-4 border-b border-slate-100 text-right">Actions</th>
@@ -270,13 +302,13 @@ export default function ClinicalWorklistPage() {
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-16 text-center text-slate-400 text-sm">
+                                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400 text-sm">
                                         Loading clinical worklist...
                                     </td>
                                 </tr>
                             ) : error ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-16 text-center">
+                                    <td colSpan={8} className="px-6 py-16 text-center">
                                         <div className="flex flex-col items-center gap-3">
                                             <span className="text-sm text-slate-500">{error}</span>
                                             <button
@@ -291,7 +323,7 @@ export default function ClinicalWorklistPage() {
                                 </tr>
                             ) : filteredResults.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-16 text-center text-slate-400 text-sm">
+                                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400 text-sm">
                                         No clinical cases found matching your filters.
                                     </td>
                                 </tr>
@@ -304,7 +336,7 @@ export default function ClinicalWorklistPage() {
                                         <td className="px-6 py-4">
                                             <div>
                                                 <div className="font-mono text-[13px] font-bold text-slate-700 break-all">
-                                                    {result.resultId}
+                                                    {formatDisplayId(result.resultId, "RES")}
                                                 </div>
                                                 <div className="mt-1 text-xs font-medium text-slate-400">
                                                     Updated {formatTimestamp(result.updatedAt ?? result.createdAt)}
@@ -324,6 +356,11 @@ export default function ClinicalWorklistPage() {
                                         <td className="px-4 py-4">
                                             <span className="text-sm font-semibold text-slate-700">
                                                 {result.technicianName || result.mltName || "-"}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-4">
+                                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                                                {result.priorityLevel || "-"}
                                             </span>
                                         </td>
                                         <td className="px-4 py-4">

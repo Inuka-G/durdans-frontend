@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { PRIORITY_COLORS, QC_STATUS_CONFIG, formatStatusLabel } from '@/constants/sample-lifecycle';
 import { getPendingVerificationResults, type TestResultSummary } from '@/lib/api';
+import { formatDisplayId } from '@/lib/format-id';
 
 const PAGE_SIZE = 10;
 
@@ -131,9 +132,11 @@ export default function PendingVerificationPage() {
         const query = searchQuery.trim().toLowerCase();
 
         return results.filter((result) => {
+            const displayResultId = formatDisplayId(result.resultId, 'RES').toLowerCase();
             const matchesSearch =
                 query.length === 0 ||
                 result.resultId.toLowerCase().includes(query) ||
+                displayResultId.includes(query) ||
                 (result.patientName ?? '').toLowerCase().includes(query) ||
                 (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query) ||
                 (result.priorityLevel ?? '').toLowerCase().includes(query);
@@ -418,8 +421,9 @@ export default function PendingVerificationPage() {
                                                             type="button"
                                                             onClick={() => handleReview(result.resultId)}
                                                             className="text-left text-sm font-semibold text-slate-900 transition hover:text-sky-700"
+                                                            title={result.resultId}
                                                         >
-                                                            {result.resultId}
+                                                            {formatDisplayId(result.resultId, 'RES')}
                                                         </button>
                                                         <p className="mt-1 text-xs text-slate-500">
                                                             Updated {formatTimestamp(result.updatedAt)}

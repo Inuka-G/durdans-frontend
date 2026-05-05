@@ -164,6 +164,27 @@ export const updatePatient = async (id: string, data: Partial<Patient>) => {
 };
 
 // Document API Endpoints
+export interface PatientDocument {
+    documentId: string;
+    documentType: string;
+    originalFileName: string;
+    description?: string | null;
+    contentType: string;
+    fileSize: number;
+    uploadedAt: string;
+    uploadedBy?: string | null;
+    uploadedBranch?: string | null;
+}
+
+export interface PatientDocumentPage {
+    content: PatientDocument[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+}
+
 export const uploadPatientDocument = async (patientCode: string, documentType: string, file: File, description?: string) => {
     const formData = new FormData();
     formData.append('file', file);
@@ -182,7 +203,7 @@ export const uploadPatientDocument = async (patientCode: string, documentType: s
 
 export const getPatientDocuments = async (patientCode: string, params?: Record<string, unknown>) => {
     const response = await axiosInstance.get(`/api/v1/patients/${patientCode}/documents`, { params });
-    return response.data;
+    return response.data as PatientDocumentPage;
 };
 
 export const downloadPatientDocument = async (patientCode: string, documentId: string) => {
@@ -309,13 +330,33 @@ export interface DeliveryAttempt {
     trackingUrl?: string | null;
 }
 
+export interface DispatchReportResult {
+    parameter?: string | null;
+    result?: string | null;
+    unit?: string | null;
+    flag?: string | null;
+    referenceRange?: string | null;
+    abnormal?: boolean | null;
+}
+
 export interface DispatchItemDetail {
     id: string;
     reportReference: string;
     branchCode: string;
     patientCode?: string | null;
     patientDisplayName: string;
+    patientAge?: number | null;
+    patientGender?: string | null;
+    patientDob?: string | null;
+    referringDoctor?: string | null;
+    ward?: string | null;
     testPanelLabel: string;
+    sampleId?: string | null;
+    sampleCollectedAt?: string | null;
+    reportGeneratedAt?: string | null;
+    authorizedBy?: string | null;
+    clinicalNote?: string | null;
+    results?: DispatchReportResult[] | null;
     artifactUri?: string | null;
     authorizedAt: string;
     overallStatus: ApiDispatchItemStatus;
@@ -473,6 +514,7 @@ export interface TestResultSummary {
 export interface TestResultDetail {
     resultId: string;
     status?: string | null;
+    patientCode?: string | null;
     patientName?: string | null;
     patientAge?: number | null;
     patientGender?: string | null;

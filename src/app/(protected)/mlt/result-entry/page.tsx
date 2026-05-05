@@ -54,6 +54,7 @@ export default function ResultEntryPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const sampleId = searchParams.get('sampleId');
+    const tabParam = searchParams.get('tab');
 
     const [sample, setSample] = useState<SampleResults | null>(null);
     const [parameters, setParameters] = useState<EditableParameter[]>([]);
@@ -66,13 +67,21 @@ export default function ResultEntryPage() {
     const [savingDraft, setSavingDraft] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
-    const [mainTab, setMainTab] = useState<MainTab>('entry');
+    const [mainTab, setMainTab] = useState<MainTab>(tabParam === 'history' ? 'history' : 'entry');
     const [activity, setActivity] = useState<MltResultActivityItem[]>([]);
     const [activityLoading, setActivityLoading] = useState(false);
 
-    const isReadOnly = sample?.status === 'SENT_FOR_VERIFICATION';
+    const isReadOnly = sample ? sample.status !== 'ACCEPTED' && sample.status !== 'IN_TESTING' : false;
     const readOnlyMessage =
-        'This sample is already submitted for supervisor verification. It becomes editable again only if returned for recheck.';
+        sample?.status === 'SENT_FOR_VERIFICATION'
+            ? 'This sample is already submitted for supervisor verification. It becomes editable again only if returned for recheck.'
+            : 'This historical sample is read-only. Use the activity tab to review previous result activity.';
+
+    useEffect(() => {
+        if (tabParam === 'history' || tabParam === 'details' || tabParam === 'entry') {
+            setMainTab(tabParam);
+        }
+    }, [tabParam]);
 
     const loadActivity = useCallback(async (id: string) => {
         setActivityLoading(true);

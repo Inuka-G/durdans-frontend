@@ -2,18 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { usePatient } from "../../PatientProvider";
 import { getPatientDocuments, uploadPatientDocument, downloadPatientDocument } from "@/lib/api";
-
-interface PatientDocument {
-    documentId: string;
-    documentType: string;
-    originalFileName: string;
-    description: string;
-    contentType: string;
-    fileSize: number;
-    uploadedAt: string;
-    uploadedBy: string;
-    uploadedBranch: string;
-}
+import type { PatientDocument } from "@/lib/api";
 
 export default function PatientDocumentsTab() {
     const { patient } = usePatient();

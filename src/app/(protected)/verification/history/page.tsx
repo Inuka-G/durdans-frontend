@@ -7,6 +7,7 @@ import {
     VerificationHistoryItem,
 } from "@/lib/api";
 import { PRIORITY_COLORS, formatStatusLabel } from "@/constants/sample-lifecycle";
+import { formatDisplayId } from "@/lib/format-id";
 
 const PAGE_SIZE = 10;
 
@@ -249,7 +250,7 @@ export default function VerificationHistoryPage() {
                                                     className="text-sm font-mono font-semibold text-slate-800 break-all"
                                                     title={item.resultId}
                                                 >
-                                                    {item.resultId}
+                                                    {formatDisplayId(item.resultId, "RES")}
                                                 </span>
                                             </td>
                                             <td className="px-4 py-3">

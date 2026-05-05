@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import toast from "react-hot-toast";
 import {
     getDispatchReport,
     dispatchReport,
@@ -11,6 +12,7 @@ import {
     type ApiDeliveryMethod,
     type DispatchItemDetail,
 } from "@/lib/api";
+import { formatDisplayId } from "@/lib/format-id";
 
 const methodConfig: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string; detail: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email", detail: "patient@email.com" },
@@ -60,41 +62,139 @@ type JsPdfWithAutoTable = jsPDF & {
     };
 };
 
+type DispatchNotice = {
+    tone: "success" | "warning" | "error";
+    message: string;
+};
+
+const fallbackText = (value?: string | number | null) => {
+    if (value === null || value === undefined || value === "") {
+        return "N/A";
+    }
+    return String(value);
+};
+
+const formatDateTime = (value?: string | null) => {
+    if (!value) {
+        return "N/A";
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return "N/A";
+    }
+    return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+};
+
+const formatDate = (value?: string | null) => {
+    if (!value) {
+        return "N/A";
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return "N/A";
+    }
+    return date.toLocaleDateString("en-GB", { dateStyle: "medium" });
+};
+
+const formatGender = (value?: string | null) => {
+    if (!value) {
+        return "N/A";
+    }
+    const normalized = value.toLowerCase();
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+};
+
+const withDoctorPrefix = (value?: string | null) => {
+    const cleaned = value?.trim();
+    if (!cleaned) {
+        return "N/A";
+    }
+    return cleaned.startsWith("Dr.") ? cleaned : `Dr. ${cleaned}`;
+};
+
+const buildDispatchNotice = (updated: DispatchItemDetail): DispatchNotice => {
+    const attempts = updated.attempts ?? [];
+    const delivered = attempts.filter((attempt) => attempt.status === "DELIVERED").length;
+    const sent = attempts.filter((attempt) => attempt.status === "SENT").length;
+    const failed = attempts.filter((attempt) => attempt.status === "FAILED");
+    const pending = attempts.filter((attempt) => attempt.status === "PENDING").length;
+
+    if (failed.length > 0) {
+        const failedMethods = failed.map((attempt) => methodConfig[attempt.method]?.label ?? attempt.method).join(", ");
+        return {
+            tone: delivered > 0 || sent > 0 || pending > 0 ? "warning" : "error",
+            message: `Dispatch completed with ${failed.length} failed channel${failed.length > 1 ? "s" : ""}: ${failedMethods}.`,
+        };
+    }
+
+    if (sent > 0 || pending > 0) {
+        return {
+            tone: "warning",
+            message: `Dispatch queued: ${delivered} delivered, ${sent} sent for tracking, ${pending} pending.`,
+        };
+    }
+
+    return {
+        tone: "success",
+        message: `Dispatch delivered through ${delivered} channel${delivered === 1 ? "" : "s"}.`,
+    };
+};
+
+const showDispatchNotice = (notice: DispatchNotice) => {
+    if (notice.tone === "success") {
+        toast.success(notice.message);
+        return;
+    }
+    if (notice.tone === "warning") {
+        toast(notice.message, { icon: "!" });
+        return;
+    }
+    toast.error(notice.message);
+};
+
 function mapDetailToReportData(detail: DispatchItemDetail): ReportViewData {
-    const at = new Date(detail.authorizedAt);
-    const authorizedTime = at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    const authorizedTime = formatDateTime(detail.authorizedAt);
     const methods = (detail.preferredDeliveryMethods?.length
         ? detail.preferredDeliveryMethods
         : (["SMS", "WHATSAPP", "EMAIL", "POST"] as ApiDeliveryMethod[])) as ApiDeliveryMethod[];
-    return {
-        reportId: detail.reportReference,
-        patientName: detail.patientDisplayName,
-        patientId: detail.patientCode || "—",
-        patientAge: "—",
-        patientGender: "—",
-        patientDOB: "—",
-        referringDoctor: "—",
-        ward: "—",
-        testName: detail.testPanelLabel,
-        sampleId: "—",
-        sampleCollected: "—",
-        reportGenerated: authorizedTime,
-        authorizedBy: "Laboratory",
-        authorizedTime,
-        deliveryMethods: methods,
-        results: [
+    const resultRows = detail.results?.length
+        ? detail.results.map((row) => ({
+            parameter: fallbackText(row.parameter),
+            result: fallbackText(row.result),
+            unit: fallbackText(row.unit),
+            flag: row.flag && row.flag !== "NORMAL" ? row.flag : "N/A",
+            referenceRange: fallbackText(row.referenceRange),
+            isAbnormal: Boolean(row.abnormal),
+        }))
+        : [
             {
                 parameter: "Summary",
-                result: "See LIS / artifact",
+                result: detail.artifactUri ? "Report artifact available" : "No parameter data available",
                 unit: "",
-                flag: "—",
-                referenceRange: "—",
+                flag: "N/A",
+                referenceRange: "N/A",
                 isAbnormal: false,
             },
-        ],
-        clinicalNote: detail.artifactUri
-            ? `Report artifact: ${detail.artifactUri}`
-            : "Detailed analytical results will be attached when the results module publishes the final PDF to this dispatch record.",
+        ];
+
+    return {
+        reportId: formatDisplayId(detail.reportReference, "REP"),
+        patientName: detail.patientDisplayName,
+        patientId: fallbackText(detail.patientCode),
+        patientAge: detail.patientAge == null ? "N/A" : `${detail.patientAge}Y`,
+        patientGender: formatGender(detail.patientGender),
+        patientDOB: formatDate(detail.patientDob),
+        referringDoctor: withDoctorPrefix(detail.referringDoctor),
+        ward: fallbackText(detail.ward),
+        testName: detail.testPanelLabel,
+        sampleId: fallbackText(detail.sampleId),
+        sampleCollected: formatDateTime(detail.sampleCollectedAt),
+        reportGenerated: formatDateTime(detail.reportGeneratedAt || detail.authorizedAt),
+        authorizedBy: withDoctorPrefix(detail.authorizedBy),
+        authorizedTime,
+        deliveryMethods: methods,
+        results: resultRows,
+        clinicalNote: fallbackText(detail.clinicalNote || (detail.artifactUri ? `Report artifact: ${detail.artifactUri}` : null)),
     };
 }
 
@@ -116,6 +216,7 @@ export default function AuthorizedReportPage() {
     const [dispatched, setDispatched] = useState(false);
     const [dispatching, setDispatching] = useState(false);
     const [markingAttemptId, setMarkingAttemptId] = useState<string | null>(null);
+    const [dispatchNotice, setDispatchNotice] = useState<DispatchNotice | null>(null);
 
     const load = useCallback(async () => {
         setLoadError("");
@@ -152,7 +253,7 @@ export default function AuthorizedReportPage() {
     const handleDispatch = async () => {
         if (!reportIdParam) return;
         if (selectedMethods.length === 0) {
-            alert("Please select at least one delivery method.");
+            toast.error("Please select at least one delivery method.");
             return;
         }
         setDispatching(true);
@@ -169,10 +270,17 @@ export default function AuthorizedReportPage() {
             setDetail(updated);
             setReportData(mapDetailToReportData(updated));
             setDispatched(updated.overallStatus === "DELIVERED");
-            alert(`Report dispatched via ${selectedMethods.join(", ")}.`);
+            const notice = buildDispatchNotice(updated);
+            setDispatchNotice(notice);
+            showDispatchNotice(notice);
         } catch (e) {
             console.error(e);
-            alert("Dispatch failed. Check patient email, phone, WhatsApp number, postal address, or try again.");
+            const notice: DispatchNotice = {
+                tone: "error",
+                message: "Dispatch failed. Check patient email, phone, WhatsApp number, postal address, or try again.",
+            };
+            setDispatchNotice(notice);
+            showDispatchNotice(notice);
         } finally {
             setDispatching(false);
         }
@@ -185,9 +293,20 @@ export default function AuthorizedReportPage() {
             setDetail(updated);
             setReportData(mapDetailToReportData(updated));
             setDispatched(updated.overallStatus === "DELIVERED");
+            const notice: DispatchNotice = {
+                tone: "success",
+                message: "Delivery attempt marked as delivered.",
+            };
+            setDispatchNotice(notice);
+            showDispatchNotice(notice);
         } catch (e) {
             console.error(e);
-            alert("Could not mark this delivery as delivered.");
+            const notice: DispatchNotice = {
+                tone: "error",
+                message: "Could not mark this delivery as delivered.",
+            };
+            setDispatchNotice(notice);
+            showDispatchNotice(notice);
         } finally {
             setMarkingAttemptId(null);
         }
@@ -288,7 +407,7 @@ export default function AuthorizedReportPage() {
             ["Age / Gender", `${reportData.patientAge} / ${reportData.patientGender}`],
             ["Date of Birth", reportData.patientDOB],
             ["Referring Doctor", reportData.referringDoctor],
-            ["Ward", reportData.ward],
+            ["Ward / Dept", reportData.ward],
         ];
 
         doc.setFont("helvetica", "normal");
@@ -409,12 +528,12 @@ export default function AuthorizedReportPage() {
         doc.setFont("helvetica", "italic");
         doc.setFontSize(12);
         doc.setTextColor(30, 111, 217);
-        doc.text("Dr. Aritha Perera", pageWidth - 14, sigY + 5, { align: "right" });
+        doc.text(reportData.authorizedBy, pageWidth - 14, sigY + 5, { align: "right" });
 
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
         doc.setTextColor(148, 163, 184);
-        doc.text("Consultant Pathologist  •  SLMC Reg: 12345", pageWidth - 14, sigY + 10, { align: "right" });
+        doc.text("Authorized Pathologist", pageWidth - 14, sigY + 10, { align: "right" });
 
         // ── Footer ──
         const footerY = doc.internal.pageSize.getHeight() - 10;
@@ -470,6 +589,20 @@ export default function AuthorizedReportPage() {
                     </button>
                 </div>
             </div>
+
+            {dispatchNotice && (
+                <div
+                    className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
+                        dispatchNotice.tone === "success"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : dispatchNotice.tone === "warning"
+                                ? "border-amber-200 bg-amber-50 text-amber-800"
+                                : "border-red-200 bg-red-50 text-red-700"
+                    }`}
+                >
+                    {dispatchNotice.message}
+                </div>
+            )}
 
             {/* Main Content */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 pb-12">
@@ -543,7 +676,7 @@ export default function AuthorizedReportPage() {
                                     { label: "Age / Gender", value: `${reportData.patientAge} / ${reportData.patientGender}` },
                                     { label: "Date of Birth", value: reportData.patientDOB },
                                     { label: "Referring Dr", value: reportData.referringDoctor },
-                                    { label: "Ward", value: reportData.ward },
+                                    { label: "Ward / Dept", value: reportData.ward },
                                 ].map((item) => (
                                     <div key={item.label} className="flex">
                                         <span className="text-[11px] md:text-xs text-slate-500 w-28 shrink-0">{item.label}</span>
@@ -596,10 +729,10 @@ export default function AuthorizedReportPage() {
                                         <td className={`px-6 md:px-8 py-3.5 text-sm md:text-base font-bold ${row.isAbnormal ? "text-red-600" : "text-slate-800"}`}>{row.result}</td>
                                         <td className="px-6 md:px-8 py-3.5 text-[11px] md:text-xs text-slate-500">{row.unit}</td>
                                         <td className="px-6 md:px-8 py-3.5">
-                                            {row.flag === "—" ? (
-                                                <span className="text-slate-400 text-sm">—</span>
+                                            {row.flag === "N/A" ? (
+                                                <span className="text-slate-400 text-sm">N/A</span>
                                             ) : (
-                                                <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-bold ${row.flag === "H" ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-800"}`}>
+                                                <span className={`inline-flex items-center justify-center rounded-md px-2 py-1 text-[11px] font-bold ${row.flag.includes("HIGH") ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-800"}`}>
                                                     {row.flag}
                                                 </span>
                                             )}
@@ -633,7 +766,7 @@ export default function AuthorizedReportPage() {
                             <div className="text-lg md:text-xl text-primary italic font-serif opacity-90 mb-1">
                                 {reportData.authorizedBy}
                             </div>
-                            <div className="text-[10px] md:text-[11px] font-medium text-slate-500">Consultant Pathologist • SLMC: 12345</div>
+                            <div className="text-[10px] md:text-[11px] font-medium text-slate-500">Authorized Pathologist</div>
                         </div>
                     </div>
 

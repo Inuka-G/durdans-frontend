@@ -12,6 +12,7 @@ import {
     type ApiDispatchItemStatus,
     type DispatchDashboardItem,
 } from "@/lib/api";
+import { formatDisplayId } from "@/lib/format-id";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -78,8 +79,10 @@ export default function DispatchDashboardPage() {
     const filtered = useMemo(() => {
         const q = search.toLowerCase();
         return reports.filter((r) => {
+            const displayReportId = formatDisplayId(r.reportId, "REP").toLowerCase();
             const matchesSearch =
                 r.reportId.toLowerCase().includes(q) ||
+                displayReportId.includes(q) ||
                 r.patientName.toLowerCase().includes(q) ||
                 r.testName.toLowerCase().includes(q);
             const matchesStatus =
@@ -324,7 +327,7 @@ export default function DispatchDashboardPage() {
                                         {/* Report ID */}
                                         <td className="px-6 py-4">
                                             <span className="font-mono text-[13px] font-bold text-slate-700">
-                                                {report.reportId}
+                                                {formatDisplayId(report.reportId, "REP")}
                                             </span>
                                         </td>
 

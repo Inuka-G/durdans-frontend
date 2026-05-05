@@ -6,10 +6,13 @@ import axios from 'axios';
 import { useAuth } from '@/hooks/useAuth';
 import {
     authorizeClinical,
+    downloadPatientDocument,
     getClinicalResultDetails,
+    getPatientDocuments,
     returnForRecheck,
     TestResultDetail,
 } from '@/lib/api';
+import type { PatientDocument } from '@/lib/api';
 
 const getInitials = (value: string) =>
     value
@@ -44,6 +47,20 @@ const formatGender = (value?: string | null) => {
     return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
 
+const formatFileSize = (bytes?: number | null) => {
+    if (!bytes) {
+        return '0 Bytes';
+    }
+
+    const units = ['Bytes', 'KB', 'MB', 'GB'];
+    const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    const value = bytes / Math.pow(1024, unitIndex);
+    return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+};
+
+const formatDocumentType = (value?: string | null) =>
+    value ? value.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase()) : 'Document';
+
 const getStatusLabel = (status?: string | null) => {
     if (status === 'CLINICALLY_AUTHORIZED') {
         return 'Authorized';
@@ -71,6 +88,9 @@ export default function ClinicalReviewPage() {
     const [actionError, setActionError] = useState<string | null>(null);
     const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
     const [isSubmittingAuthorize, setIsSubmittingAuthorize] = useState(false);
+    const [documents, setDocuments] = useState<PatientDocument[]>([]);
+    const [documentsLoading, setDocumentsLoading] = useState(false);
+    const [documentsError, setDocumentsError] = useState<string | null>(null);
 
     const rawPathologistName = user?.name || user?.preferred_username || 'Pathologist';
     const pathologistDisplayName = withDoctorPrefix(rawPathologistName);
@@ -96,6 +116,25 @@ export default function ClinicalReviewPage() {
                 const response = await getClinicalResultDetails(resultId);
                 setData(response);
                 setInterpretation(response.clinicalNote ?? '');
+                setDocuments([]);
+                setDocumentsError(null);
+                setDocumentsLoading(false);
+
+                if (response.patientCode) {
+                    try {
+                        setDocumentsLoading(true);
+                        const documentPage = await getPatientDocuments(response.patientCode, {
+                            page: 0,
+                            size: 5,
+                        });
+                        setDocuments(documentPage.content ?? []);
+                    } catch (documentError) {
+                        console.error('Failed to load patient documents', documentError);
+                        setDocumentsError('Patient documents could not be loaded.');
+                    } finally {
+                        setDocumentsLoading(false);
+                    }
+                }
             } catch (loadError) {
                 console.error('Failed to load clinical result details', loadError);
                 setError('Failed to load clinical result details. Please try again.');
@@ -234,6 +273,29 @@ export default function ClinicalReviewPage() {
             setActionError(resolveActionErrorMessage(error, 'return this case to the lab supervisor'));
         } finally {
             setIsSubmittingReturn(false);
+        }
+    };
+
+    const handleDownloadDocument = async (documentId: string, fileName: string) => {
+        if (!data?.patientCode) {
+            setDocumentsError('Patient code is not available for this case.');
+            return;
+        }
+
+        try {
+            setDocumentsError(null);
+            const url = await downloadPatientDocument(data.patientCode, documentId);
+            if (url) {
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        } catch (downloadError) {
+            console.error('Failed to download patient document', downloadError);
+            setDocumentsError('Document download failed. Please try again.');
         }
     };
 
@@ -416,6 +478,12 @@ export default function ClinicalReviewPage() {
                             <span>{data.patientAge}Y / {formatGender(data.patientGender)}</span>
                         </div>
                     )}
+                    {data.patientCode && (
+                        <div className="flex items-center gap-1.5">
+                            <span className="material-icons text-[16px] text-slate-400">badge</span>
+                            <span>{data.patientCode}</span>
+                        </div>
+                    )}
                     {data.testType && (
                         <div className="flex items-center gap-1.5">
                             <span className="material-icons text-[16px] text-slate-400">science</span>
@@ -562,6 +630,76 @@ export default function ClinicalReviewPage() {
                 </div>
 
                 <div className="flex flex-col gap-6">
+                    <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">
+                        <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+                            <span className="text-xs font-bold text-slate-700 uppercase tracking-widest">
+                                Patient Documents
+                            </span>
+                            {data.patientCode && (
+                                <button
+                                    onClick={() => router.push(`/patients/${data.patientCode}/documents`)}
+                                    className="text-[11px] font-bold text-primary hover:text-primary/80 transition-colors"
+                                >
+                                    View All
+                                </button>
+                            )}
+                        </div>
+
+                        {!data.patientCode ? (
+                            <p className="text-sm text-slate-500">Patient document access is unavailable for this case.</p>
+                        ) : documentsLoading ? (
+                            <div className="flex items-center gap-2 text-sm text-slate-500">
+                                <span className="material-icons animate-spin text-primary text-[18px]">sync</span>
+                                Loading documents...
+                            </div>
+                        ) : documentsError ? (
+                            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+                                {documentsError}
+                            </div>
+                        ) : documents.length === 0 ? (
+                            <p className="text-sm text-slate-500">No patient documents uploaded.</p>
+                        ) : (
+                            <div className="flex flex-col gap-3">
+                                {documents.map((patientDocument) => (
+                                    <div
+                                        key={patientDocument.documentId}
+                                        className="rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="material-icons text-slate-400 text-[18px]">description</span>
+                                                    <p className="truncate text-sm font-bold text-slate-800">
+                                                        {patientDocument.originalFileName}
+                                                    </p>
+                                                </div>
+                                                <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                                                    {formatDocumentType(patientDocument.documentType)} - {formatFileSize(patientDocument.fileSize)}
+                                                </p>
+                                                {patientDocument.description && (
+                                                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                                                        {patientDocument.description}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <button
+                                                onClick={() => void handleDownloadDocument(
+                                                    patientDocument.documentId,
+                                                    patientDocument.originalFileName
+                                                )}
+                                                className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-primary hover:border-primary/30 transition-colors flex items-center justify-center"
+                                                title="Download document"
+                                            >
+                                                <span className="material-icons text-[18px]">download</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                    </div>
+
                     <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">
                         <span className="text-xs font-bold text-slate-700 uppercase tracking-widest block mb-4 pb-3 border-b border-slate-100">
                             Digital Authorization
