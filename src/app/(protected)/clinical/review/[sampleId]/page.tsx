@@ -193,8 +193,7 @@ export default function ClinicalReviewPage() {
 
             setData(response);
             setInterpretation(response.clinicalNote ?? interpretation);
-            window.location.href = '/dispatch/dashboard';
-            return;
+            router.push('/clinical/worklist');
         } catch (error) {
             console.error('Failed to authorize clinical result', error);
             setActionError(resolveActionErrorMessage(error, 'authorize this case'));

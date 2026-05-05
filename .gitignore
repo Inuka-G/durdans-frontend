@@ -17,12 +17,16 @@
 /.next/
 /out/
 
-# production
+# production build
 /build
 
 # misc
 .DS_Store
 *.pem
+.idea/
+.vscode/
+.cursor/
+.codex-logs/
 
 # debug
 npm-debug.log*

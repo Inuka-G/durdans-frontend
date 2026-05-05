@@ -62,6 +62,41 @@ export interface OrderTest {
 
 export type OrderStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'SAMPLE_COLLECTED' | 'REJECTED';
 
+export type OrderTrackingStatus = 'COMPLETED' | 'CURRENT' | 'PENDING' | 'FAILED';
+
+export interface OrderTrackingStep {
+    key: string;
+    label: string;
+    status: OrderTrackingStatus;
+    timestamp?: string | null;
+    description?: string | null;
+}
+
+export interface OrderTrackingEvent {
+    id: string;
+    stage: string;
+    title: string;
+    description?: string | null;
+    status: OrderTrackingStatus;
+    timestamp?: string | null;
+    performedBy?: string | null;
+    testName?: string | null;
+    barcode?: string | null;
+    method?: string | null;
+    trackingNumber?: string | null;
+    trackingUrl?: string | null;
+}
+
+export interface OrderTrackingResponse {
+    orderId: string;
+    orderNo: string;
+    orderStatus: OrderStatus;
+    currentStage: string;
+    currentDescription?: string | null;
+    steps: OrderTrackingStep[];
+    events: OrderTrackingEvent[];
+}
+
 // ── Billing ────────────────────────────────────────────────────────────────
 export interface Bill {
     id: string;

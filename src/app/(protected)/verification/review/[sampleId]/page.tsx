@@ -10,6 +10,7 @@ import {
     TestResultDetail,
 } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
+import { PRIORITY_COLORS, formatStatusLabel as formatEnumTokenLabel } from '@/constants/sample-lifecycle';
 
 const formatReferenceRange = (low?: number | null, high?: number | null) => {
     if (low == null || high == null) {
@@ -43,7 +44,7 @@ const getFlagDisplay = (flag?: string | null) => {
     return flag;
 };
 
-const formatStatusLabel = (status?: string | null) => {
+const formatWorkflowStatusLabel = (status?: string | null) => {
     if (!status) {
         return 'Pending Verification';
     }
@@ -53,18 +54,6 @@ const formatStatusLabel = (status?: string | null) => {
     }
 
     return status
-        .toLowerCase()
-        .split('_')
-        .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
-        .join(' ');
-};
-
-const formatPriorityLabel = (priority?: string | null) => {
-    if (!priority) {
-        return null;
-    }
-
-    return priority
         .toLowerCase()
         .split('_')
         .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
@@ -100,39 +89,6 @@ const formatTimestamp = (value?: string | null) => {
         hour: '2-digit',
         minute: '2-digit',
     });
-};
-
-const getPriorityBadge = (flags: Array<string | null | undefined>, samplePriority?: string | null) => {
-    if (flags.some((flag) => flag === 'CRITICAL_HIGH')) {
-        return {
-            label: 'Critical High',
-            className: 'bg-red-100 text-red-700',
-        };
-    }
-
-    if (flags.some((flag) => flag === 'CRITICAL_LOW')) {
-        return {
-            label: 'Critical Low',
-            className: 'bg-orange-100 text-orange-700',
-        };
-    }
-
-    if (flags.some((flag) => flag === 'HIGH' || flag === 'LOW')) {
-        return {
-            label: 'Flagged Review',
-            className: 'bg-amber-100 text-amber-700',
-        };
-    }
-
-    const formattedPriority = formatPriorityLabel(samplePriority);
-    if (formattedPriority) {
-        return {
-            label: formattedPriority,
-            className: 'bg-sky-100 text-sky-700',
-        };
-    }
-
-    return null;
 };
 
 export default function ReviewCasePage() {
@@ -201,10 +157,24 @@ export default function ReviewCasePage() {
     const criticalCount = labResults.filter(
         (row) => row.rawFlag === 'CRITICAL_HIGH' || row.rawFlag === 'CRITICAL_LOW'
     ).length;
-    const casePriority = getPriorityBadge(
-        labResults.map((row) => row.rawFlag),
-        resultDetail?.priority
-    );
+    const specimenPriorityBadge = useMemo(() => {
+        const raw = resultDetail?.priority;
+        if (!raw) {
+            return null;
+        }
+
+        const key = raw.toUpperCase() as keyof typeof PRIORITY_COLORS;
+
+        return {
+            label: formatEnumTokenLabel(raw),
+            className: PRIORITY_COLORS[key] ?? 'bg-slate-100 text-slate-700',
+        };
+    }, [resultDetail?.priority]);
+
+    const mltNotesAuthor =
+        resultDetail?.mltName?.trim() ||
+        resultDetail?.technicianName?.trim() ||
+        'Unknown technician';
     const patientDemographics = [
         resultDetail?.patientAge != null ? `${resultDetail.patientAge}Y` : null,
         formatGenderLabel(resultDetail?.patientGender),
@@ -213,6 +183,8 @@ export default function ReviewCasePage() {
         .join(' / ');
     const reviewerName = user?.name || user?.preferred_username || 'Current user';
     const reviewerRole = 'Lab Supervisor';
+    const canReviewActions =
+        resultDetail?.status === 'ENTERED' || resultDetail?.status === 'RETURNED_FOR_RECHECK';
 
     const resolveSubmitErrorMessage = (
         action: 'approve' | 'return',
@@ -243,6 +215,10 @@ export default function ReviewCasePage() {
     };
 
     const handleApprove = async () => {
+        if (!canReviewActions) {
+            setSubmitError('This case has already been processed. Actions reopen only after a clinical return for recheck.');
+            return;
+        }
         const trimmedSupervisorNote = approveNote.trim();
         const supervisorNote = trimmedSupervisorNote
             ? `Added by ${reviewerName} (${reviewerRole}): ${trimmedSupervisorNote}`
@@ -268,6 +244,10 @@ export default function ReviewCasePage() {
     };
 
     const handleReturn = async () => {
+        if (!canReviewActions) {
+            setReturnError('This case has already been processed. Return is available again only after a clinical recheck request.');
+            return;
+        }
         const trimmedReason = returnReason.trim();
 
         if (!trimmedReason) {
@@ -516,11 +496,13 @@ export default function ReviewCasePage() {
                     </div>
                     <div className="flex items-center gap-1.5">
                         <span className="material-icons text-[16px] text-slate-400">pending_actions</span>
-                        <span>{formatStatusLabel(resultDetail.status)}</span>
+                        <span>{formatWorkflowStatusLabel(resultDetail.status)}</span>
                     </div>
-                    {casePriority && (
-                        <span className={`px-3 py-1 rounded-md text-[11px] font-bold ${casePriority.className}`}>
-                            {casePriority.label}
+                    {specimenPriorityBadge && (
+                        <span
+                            className={`px-3 py-1 rounded-md text-[11px] font-bold ${specimenPriorityBadge.className}`}
+                        >
+                            {specimenPriorityBadge.label}
                         </span>
                     )}
                 </div>
@@ -591,13 +573,22 @@ export default function ReviewCasePage() {
                         {submitError && !showApproveModal && !showReturnModal && (
                             <p className="mr-auto text-sm font-medium text-red-600">{submitError}</p>
                         )}
+                        {!canReviewActions && (
+                            <p className="mr-auto text-xs font-medium text-slate-500">
+                                This case is already reviewed. Actions reopen only when clinical sends it back for recheck.
+                            </p>
+                        )}
                         <button
                             onClick={() => {
+                                if (!canReviewActions) {
+                                    setSubmitError('This case has already been processed. Actions reopen only after a clinical return for recheck.');
+                                    return;
+                                }
                                 setShowReturnModal(true);
                                 setReturnError(null);
                                 setSubmitError(null);
                             }}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !canReviewActions}
                             className="h-10 px-5 text-sm font-bold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <span className="material-icons text-[18px]">keyboard_return</span>
@@ -605,10 +596,14 @@ export default function ReviewCasePage() {
                         </button>
                         <button
                             onClick={() => {
+                                if (!canReviewActions) {
+                                    setSubmitError('This case has already been processed. Actions reopen only after a clinical return for recheck.');
+                                    return;
+                                }
                                 setShowApproveModal(true);
                                 setSubmitError(null);
                             }}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !canReviewActions}
                             className="h-10 px-6 text-sm font-bold border-none rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors flex items-center gap-2 shadow-sm shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <span className="material-icons text-[18px]">check_circle</span>
@@ -654,7 +649,7 @@ export default function ReviewCasePage() {
                                     Status
                                 </div>
                                 <div className="mt-2 text-sm font-bold text-slate-800">
-                                    {formatStatusLabel(resultDetail.status)}
+                                    {formatWorkflowStatusLabel(resultDetail.status)}
                                 </div>
                             </div>
                         </div>
@@ -689,9 +684,22 @@ export default function ReviewCasePage() {
                                                     {visit.criticalCount ?? 0} critical
                                                 </div>
                                             </div>
-                                            <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 border border-slate-200">
-                                                {formatStatusLabel(visit.status)}
-                                            </span>
+                                            <div className="flex flex-col items-end gap-1 shrink-0">
+                                                {visit.priorityLevel && (
+                                                    <span
+                                                        className={`rounded-md px-2.5 py-1 text-[11px] font-bold border border-slate-200 ${
+                                                            PRIORITY_COLORS[
+                                                                visit.priorityLevel.toUpperCase() as keyof typeof PRIORITY_COLORS
+                                                            ] ?? 'bg-slate-50 text-slate-600'
+                                                        }`}
+                                                    >
+                                                        {formatEnumTokenLabel(visit.priorityLevel)}
+                                                    </span>
+                                                )}
+                                                <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 border border-slate-200">
+                                                    {visit.status ? formatWorkflowStatusLabel(visit.status) : '—'}
+                                                </span>
+                                            </div>
                                         </div>
                                     </button>
                                 ))}
@@ -712,7 +720,7 @@ export default function ReviewCasePage() {
                         <div className="flex gap-3">
                             <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
                                 <span className="text-white text-[10px] font-bold">
-                                    {(resultDetail.technicianName ?? 'ML')
+                                    {(mltNotesAuthor ?? 'ML')
                                         .split(/\s+/)
                                         .filter(Boolean)
                                         .slice(0, 2)
@@ -722,9 +730,7 @@ export default function ReviewCasePage() {
                             </div>
                             <div className="pt-0.5 flex-1">
                                 <div className="flex items-center justify-between mb-1 gap-3">
-                                    <span className="text-xs font-bold text-slate-700">
-                                        {resultDetail.technicianName ?? 'Unknown technician'}
-                                    </span>
+                                    <span className="text-xs font-bold text-slate-700">{mltNotesAuthor}</span>
                                     <span className="text-[10px] font-medium text-slate-400">
                                         {formatTimestamp(resultDetail.updatedAt)}
                                     </span>

@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getCollectionHistory } from '@/lib/api';
+import { getCollectionHistory, printSampleLabel } from '@/lib/api';
+import { getBarcodeBars, openPhlebotomySpecimenLabelPrint } from '@/lib/phlebotomy-label-print';
 import { TUBE_COLOR_MAP } from '@/constants/sample-lifecycle';
 import type { LabelItem } from '@/types/sample-lifecycle';
 
 type LabelRow = LabelItem & {
     sampleUuid: string;
+    tubeTypeCode: string;
 };
 
 type CollectionHistoryApiItem = {
@@ -22,22 +24,6 @@ type CollectionHistoryApiItem = {
     collectedAt?: string;
     printCount?: number;
 };
-
-function getTubeHexColor(tubeType: string) {
-    const normalized = tubeType.replace(/\s/g, '_').toUpperCase();
-    const colors: Record<string, string> = {
-        EDTA_PURPLE: '#a855f7',
-        EDTA_LAVENDER: '#d8b4fe',
-        SST_GOLD: '#facc15',
-        SST_RED: '#ef4444',
-        CITRATE_BLUE: '#60a5fa',
-        HEPARIN_GREEN: '#22c55e',
-        URINE_YELLOW: '#fde047',
-        OTHER: '#9ca3af',
-    };
-
-    return colors[normalized] ?? colors.OTHER;
-}
 
 export default function LabelReprintPage() {
     const searchParams = useSearchParams();
@@ -67,6 +53,7 @@ export default function LabelReprintPage() {
                                 ? new Date(item.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                                 : '-',
                             printCount: Number(item?.printCount ?? 0),
+                            tubeTypeCode: String(tubeTypeCode),
                         };
                     });
                 setLabels(rows);
@@ -80,110 +67,40 @@ export default function LabelReprintPage() {
         loadLabels();
     }, []);
 
-    const filtered = useMemo(() => labels.filter((l) => {
-        const q = searchQuery.toLowerCase();
-        return !q || l.sampleId.toLowerCase().includes(q) || l.patientName.toLowerCase().includes(q) || l.pid.toLowerCase().includes(q);
-    }), [labels, searchQuery]);
+    const filtered = useMemo(() =>
+        labels.filter((l) => {
+            const q = searchQuery.toLowerCase();
+            return !q || l.sampleId.toLowerCase().includes(q) || l.patientName.toLowerCase().includes(q) || l.pid.toLowerCase().includes(q);
+        }), [labels, searchQuery]);
 
-    const getBarcodeBars = (sampleId: string, count = 24) => (
-        Array.from({ length: count }, (_, i) => {
-            const code = sampleId.charCodeAt(i % Math.max(sampleId.length, 1)) || 1;
-            return code % 3 === 0 ? 3 : code % 2 === 0 ? 2 : 1;
-        })
-    );
-
-    const handlePrint = (label: LabelRow) => {
+    const handlePrint = async (label: LabelRow) => {
         try {
             setLoadingSampleId(label.sampleUuid);
-            const printWindow = window.open('', '_blank', 'width=420,height=320');
-            if (!printWindow) {
-                throw new Error('Print window was blocked');
+            const updated = await printSampleLabel(label.sampleUuid);
+            const nextCount = Number((updated as { printCount?: number })?.printCount ?? label.printCount + 1);
+
+            const tubeCode = label.tubeTypeCode;
+            const opened = openPhlebotomySpecimenLabelPrint({
+                sampleId: label.sampleId,
+                patientName: label.patientName,
+                pid: label.pid,
+                testCodes: label.testCodes,
+                tubeTypeLabel: tubeCode,
+            });
+
+            if (!opened) {
+                alert('Print window was blocked. Allow pop-ups for this site and try again.');
+                return;
             }
 
-            const barcodeBars = getBarcodeBars(label.sampleId, 32)
-                .map((width) => `<span style="display:inline-block;width:${width}px;height:42px;background:#111827;margin-right:1px"></span>`)
-                .join('');
-            const tubeHexColor = getTubeHexColor(label.tubeType);
-
-            printWindow.document.write(`
-                <!doctype html>
-                <html>
-                    <head>
-                        <title>${label.sampleId} Label</title>
-                        <style>
-                            @page { size: 80mm 45mm; margin: 0; }
-                            * { box-sizing: border-box; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-                            html, body {
-                                width: 80mm;
-                                height: 45mm;
-                                margin: 0;
-                                padding: 0;
-                                overflow: hidden;
-                                font-family: Arial, sans-serif;
-                                color: #0f172a;
-                                background: #ffffff;
-                            }
-                            .label {
-                                width: 76mm;
-                                height: 41mm;
-                                margin: 2mm;
-                                border: 1px solid #cbd5e1;
-                                padding: 8px;
-                                overflow: hidden;
-                            }
-                            .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-                            .sample { font-size: 15px; font-weight: 700; }
-                            .patient { font-size: 11px; margin-top: 4px; color: #475569; }
-                            .tube { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: 10px; color: #64748b; text-align: right; }
-                            .tube-dot { width: 10px; height: 10px; border-radius: 999px; background: ${tubeHexColor}; border: 1px solid #ffffff; box-shadow: 0 0 0 1px #cbd5e1; }
-                            .side-strip { width: 4mm; height: 24mm; border-radius: 999px; background: ${tubeHexColor}; flex: 0 0 auto; }
-                            .body-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-                            .content { flex: 1; min-width: 0; }
-                            .tests { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; max-height: 18px; overflow: hidden; }
-                            .test { font-size: 9px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px 4px; }
-                            .barcode { white-space: nowrap; line-height: 0; overflow: hidden; }
-                            .barcode-text { font-size: 9px; text-align: center; margin-top: 3px; letter-spacing: 1px; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="label">
-                            <div class="top">
-                                <div>
-                                    <div class="sample">${label.sampleId}</div>
-                                    <div class="patient">${label.patientName} • ${label.pid}</div>
-                                </div>
-                                <div class="tube"><span class="tube-dot"></span>${label.tubeType}</div>
-                            </div>
-                            <div class="body-row">
-                                <div class="side-strip"></div>
-                                <div class="content">
-                                    <div class="tests">
-                                        ${label.testCodes.map((code) => `<span class="test">${code}</span>`).join('')}
-                                    </div>
-                                    <div class="barcode">${barcodeBars}</div>
-                                    <div class="barcode-text">${label.sampleId}</div>
-                                </div>
-                            </div>
-                        </div>
-                        <script>
-                            window.onload = () => {
-                                window.focus();
-                                window.print();
-                                window.close();
-                            };
-                        </script>
-                    </body>
-                </html>
-            `);
-            printWindow.document.close();
-
-            setLabels((current) => current.map((item) =>
-                item.sampleUuid === label.sampleUuid
-                    ? { ...item, printCount: item.printCount + 1 }
-                    : item
-            ));
+            setLabels((current) =>
+                current.map((item) =>
+                    item.sampleUuid === label.sampleUuid ? { ...item, printCount: nextCount } : item
+                )
+            );
         } catch (error) {
             console.error('Failed to print label:', error);
+            alert('Could not save label print count or open the printer. Please try again.');
         } finally {
             setLoadingSampleId(null);
         }
@@ -193,7 +110,7 @@ export default function LabelReprintPage() {
         <div>
             <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-800">Label Reprint</h1>
-                <p className="text-sm text-slate-500 mt-1">Search and reprint sample barcode labels.</p>
+                <p className="text-sm text-slate-500 mt-1">Search and reprint sample barcode labels. Each print is recorded for audit.</p>
             </div>
 
             {/* Search */}
@@ -244,7 +161,7 @@ export default function LabelReprintPage() {
                                 <span>Collected: {label.collectedAt}</span>
                                 <span className="ml-3">Printed: {label.printCount}×</span>
                             </div>
-                            <button disabled={loadingSampleId === label.sampleUuid} onClick={() => handlePrint(label)} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                            <button disabled={loadingSampleId === label.sampleUuid} onClick={() => void handlePrint(label)} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
                                 <span className="material-icons text-sm">{loadingSampleId === label.sampleUuid ? 'hourglass_top' : 'print'}</span>
                                 {loadingSampleId === label.sampleUuid ? 'Printing...' : 'Reprint Label'}
                             </button>

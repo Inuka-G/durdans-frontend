@@ -2,15 +2,22 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { DeliveryMethod } from "@/types/sample-lifecycle";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { getDispatchReport, dispatchReport, type DispatchItemDetail } from "@/lib/api";
+import {
+    getDispatchReport,
+    dispatchReport,
+    markDispatchAttemptDelivered,
+    type ApiDeliveryMethod,
+    type DispatchItemDetail,
+} from "@/lib/api";
 
-const methodConfig: Record<DeliveryMethod, { icon: string; color: string; bg: string; label: string; detail: string }> = {
+const methodConfig: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string; detail: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email", detail: "patient@email.com" },
+    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS", detail: "text message" },
+    WHATSAPP: { icon: "chat", color: "text-green-700", bg: "bg-green-50", label: "WhatsApp", detail: "document link" },
+    POST: { icon: "local_shipping", color: "text-indigo-700", bg: "bg-indigo-50", label: "Post", detail: "tracked delivery" },
     PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print", detail: "Lab Printer #2" },
-    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS", detail: "+94 77 123 4567" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50", label: "Patient Portal", detail: "portal.durdans.lk" },
 };
 
@@ -42,9 +49,15 @@ type ReportViewData = {
     reportGenerated: string;
     authorizedBy: string;
     authorizedTime: string;
-    deliveryMethods: DeliveryMethod[];
+    deliveryMethods: ApiDeliveryMethod[];
     results: { parameter: string; result: string; unit: string; flag: string; referenceRange: string; isAbnormal: boolean }[];
     clinicalNote: string;
+};
+
+type JsPdfWithAutoTable = jsPDF & {
+    lastAutoTable?: {
+        finalY: number;
+    };
 };
 
 function mapDetailToReportData(detail: DispatchItemDetail): ReportViewData {
@@ -52,7 +65,7 @@ function mapDetailToReportData(detail: DispatchItemDetail): ReportViewData {
     const authorizedTime = at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
     const methods = (detail.preferredDeliveryMethods?.length
         ? detail.preferredDeliveryMethods
-        : (["EMAIL", "PRINT"] as DeliveryMethod[])) as DeliveryMethod[];
+        : (["SMS", "WHATSAPP", "EMAIL", "POST"] as ApiDeliveryMethod[])) as ApiDeliveryMethod[];
     return {
         reportId: detail.reportReference,
         patientName: detail.patientDisplayName,
@@ -90,25 +103,36 @@ export default function AuthorizedReportPage() {
     const params = useParams();
     const reportIdParam = decodeURIComponent(String(params.reportId ?? ""));
 
+    const [detail, setDetail] = useState<DispatchItemDetail | null>(null);
     const [reportData, setReportData] = useState<ReportViewData | null>(null);
     const [loadError, setLoadError] = useState("");
-    const [selectedMethods, setSelectedMethods] = useState<DeliveryMethod[]>(["EMAIL", "PRINT"]);
+    const [selectedMethods, setSelectedMethods] = useState<ApiDeliveryMethod[]>(["SMS", "WHATSAPP", "EMAIL", "POST"]);
+    const [overrideEmail, setOverrideEmail] = useState("");
+    const [overridePhone, setOverridePhone] = useState("");
+    const [overrideWhatsappPhone, setOverrideWhatsappPhone] = useState("");
+    const [postalAddress, setPostalAddress] = useState("");
+    const [postalService, setPostalService] = useState("Durdans Post Service");
+    const [trackingNumber, setTrackingNumber] = useState("");
     const [dispatched, setDispatched] = useState(false);
     const [dispatching, setDispatching] = useState(false);
+    const [markingAttemptId, setMarkingAttemptId] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         setLoadError("");
         try {
             const d = await getDispatchReport(reportIdParam);
             const mapped = mapDetailToReportData(d);
+            setDetail(d);
             setReportData(mapped);
             setSelectedMethods(
                 mapped.deliveryMethods.length
                     ? mapped.deliveryMethods
-                    : (["EMAIL", "PRINT"] as DeliveryMethod[])
+                    : (["SMS", "WHATSAPP", "EMAIL", "POST"] as ApiDeliveryMethod[])
             );
+            setDispatched(d.overallStatus === "DELIVERED");
         } catch {
             setLoadError("Could not load this report from the server.");
+            setDetail(null);
             setReportData(null);
         }
     }, [reportIdParam]);
@@ -117,7 +141,7 @@ export default function AuthorizedReportPage() {
         void load();
     }, [load]);
 
-    const toggleMethod = (method: DeliveryMethod) => {
+    const toggleMethod = (method: ApiDeliveryMethod) => {
         setSelectedMethods((prev) =>
             prev.includes(method)
                 ? prev.filter((m) => m !== method)
@@ -133,15 +157,39 @@ export default function AuthorizedReportPage() {
         }
         setDispatching(true);
         try {
-            await dispatchReport(reportIdParam, { methods: selectedMethods });
-            setDispatched(true);
-            alert(`Report dispatched via ${selectedMethods.join(", ")} successfully.`);
-            router.push("/dispatch/delivery-status");
+            const updated = await dispatchReport(reportIdParam, {
+                methods: selectedMethods,
+                overrideEmail: overrideEmail.trim() || undefined,
+                overridePhone: overridePhone.trim() || undefined,
+                overrideWhatsappPhone: overrideWhatsappPhone.trim() || undefined,
+                postalAddress: postalAddress.trim() || undefined,
+                postalService: postalService.trim() || undefined,
+                trackingNumber: trackingNumber.trim() || undefined,
+            });
+            setDetail(updated);
+            setReportData(mapDetailToReportData(updated));
+            setDispatched(updated.overallStatus === "DELIVERED");
+            alert(`Report dispatched via ${selectedMethods.join(", ")}.`);
         } catch (e) {
             console.error(e);
-            alert("Dispatch failed. Check patient email/phone or try again.");
+            alert("Dispatch failed. Check patient email, phone, WhatsApp number, postal address, or try again.");
         } finally {
             setDispatching(false);
+        }
+    };
+
+    const handleMarkDelivered = async (attemptId: string) => {
+        setMarkingAttemptId(attemptId);
+        try {
+            const updated = await markDispatchAttemptDelivered(attemptId);
+            setDetail(updated);
+            setReportData(mapDetailToReportData(updated));
+            setDispatched(updated.overallStatus === "DELIVERED");
+        } catch (e) {
+            console.error(e);
+            alert("Could not mark this delivery as delivered.");
+        } finally {
+            setMarkingAttemptId(null);
         }
     };
 
@@ -332,7 +380,7 @@ export default function AuthorizedReportPage() {
         });
 
         // ── Clinical Note ──
-        const finalY = (doc as any).lastAutoTable.finalY + 8;
+        const finalY = ((doc as JsPdfWithAutoTable).lastAutoTable?.finalY ?? 119) + 8;
         doc.setFillColor(255, 251, 235);
         doc.setDrawColor(253, 230, 138);
         doc.roundedRect(14, finalY, pageWidth - 28, 20, 2, 2, "FD");
@@ -604,7 +652,7 @@ export default function AuthorizedReportPage() {
                             Select Delivery Methods
                         </h3>
                         <div className="flex flex-col gap-3">
-                            {(Object.keys(methodConfig) as DeliveryMethod[]).map((method) => {
+                            {(Object.keys(methodConfig) as ApiDeliveryMethod[]).map((method) => {
                                 const m = methodConfig[method];
                                 const isSelected = selectedMethods.includes(method);
                                 return (
@@ -627,6 +675,77 @@ export default function AuthorizedReportPage() {
                                 );
                             })}
                         </div>
+                        <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                            {selectedMethods.includes("EMAIL") && (
+                                <label className="block">
+                                    <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">Email override</span>
+                                    <input
+                                        type="email"
+                                        value={overrideEmail}
+                                        onChange={(e) => setOverrideEmail(e.target.value)}
+                                        placeholder="Use patient email if blank"
+                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                    />
+                                </label>
+                            )}
+                            {selectedMethods.includes("SMS") && (
+                                <label className="block">
+                                    <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">SMS number</span>
+                                    <input
+                                        type="tel"
+                                        value={overridePhone}
+                                        onChange={(e) => setOverridePhone(e.target.value)}
+                                        placeholder="Use patient phone if blank"
+                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                    />
+                                </label>
+                            )}
+                            {selectedMethods.includes("WHATSAPP") && (
+                                <label className="block">
+                                    <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">WhatsApp number</span>
+                                    <input
+                                        type="tel"
+                                        value={overrideWhatsappPhone}
+                                        onChange={(e) => setOverrideWhatsappPhone(e.target.value)}
+                                        placeholder="Use SMS/patient phone if blank"
+                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                    />
+                                </label>
+                            )}
+                            {selectedMethods.includes("POST") && (
+                                <div className="space-y-3">
+                                    <label className="block">
+                                        <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">Postal address</span>
+                                        <textarea
+                                            value={postalAddress}
+                                            onChange={(e) => setPostalAddress(e.target.value)}
+                                            placeholder="Use patient address if blank"
+                                            rows={3}
+                                            className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                        />
+                                    </label>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <label className="block">
+                                            <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">Post service</span>
+                                            <input
+                                                value={postalService}
+                                                onChange={(e) => setPostalService(e.target.value)}
+                                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                            />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-slate-400">Tracking no.</span>
+                                            <input
+                                                value={trackingNumber}
+                                                onChange={(e) => setTrackingNumber(e.target.value)}
+                                                placeholder="Auto if blank"
+                                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                                            />
+                                        </label>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                         <button
                             type="button"
                             disabled={dispatching || dispatched}
@@ -636,6 +755,69 @@ export default function AuthorizedReportPage() {
                             <span className="material-icons text-[18px]">{dispatched ? "check_circle" : "send"}</span>
                             {dispatching ? "Dispatching…" : dispatched ? "Dispatched" : `Dispatch via ${selectedMethods.length} Method${selectedMethods.length !== 1 ? "s" : ""}`}
                         </button>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">
+                        <h3 className="text-xs font-bold text-slate-700 uppercase tracking-widest mb-4 pb-3 border-b border-slate-100">
+                            Delivery Attempts
+                        </h3>
+                        {!detail?.attempts?.length ? (
+                            <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs font-medium text-slate-400">
+                                No delivery attempts yet.
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {detail.attempts.map((attempt) => {
+                                    const m = methodConfig[attempt.method];
+                                    const canMarkDelivered = attempt.status !== "DELIVERED" && attempt.status !== "FAILED";
+                                    return (
+                                        <div key={attempt.id} className="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
+                                            <div className="flex items-start gap-3">
+                                                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${m?.bg ?? "bg-slate-100"}`}>
+                                                    <span className={`material-icons text-[16px] ${m?.color ?? "text-slate-500"}`}>{m?.icon ?? "send"}</span>
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-sm font-bold text-slate-700">{m?.label ?? attempt.method}</span>
+                                                        <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${attempt.status === "DELIVERED" ? "bg-emerald-100 text-emerald-700" : attempt.status === "FAILED" ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700"}`}>
+                                                            {attempt.status}
+                                                        </span>
+                                                    </div>
+                                                    {attempt.recipientContact && (
+                                                        <div className="mt-1 break-words text-[11px] font-medium text-slate-500">{attempt.recipientContact}</div>
+                                                    )}
+                                                    {attempt.trackingNumber && (
+                                                        <div className="mt-2 text-[11px] font-bold text-slate-600">
+                                                            Tracking:{" "}
+                                                            {attempt.trackingUrl ? (
+                                                                <a href={attempt.trackingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                                                                    {attempt.trackingNumber}
+                                                                </a>
+                                                            ) : attempt.trackingNumber}
+                                                        </div>
+                                                    )}
+                                                    {attempt.failureReason && (
+                                                        <div className="mt-2 rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700">
+                                                            {attempt.failureReason}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            {canMarkDelivered && (
+                                                <button
+                                                    type="button"
+                                                    disabled={markingAttemptId === attempt.id}
+                                                    onClick={() => void handleMarkDelivered(attempt.id)}
+                                                    className="mt-3 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                                                >
+                                                    {markingAttemptId === attempt.id ? "Updating..." : "Mark Delivered"}
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">

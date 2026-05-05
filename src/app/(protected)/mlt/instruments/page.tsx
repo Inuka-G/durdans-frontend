@@ -1,6 +1,7 @@
 'use client';
 
 import { INSTRUMENT_STATUS_CONFIG, QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
+import { MOCK_INSTRUMENT_STATUS_FALLBACK } from '@/mock/mlt.mock';
 import { getInstruments, syncInstrument, type InstrumentStatusItem } from '@/lib/api';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -8,17 +9,21 @@ export default function InstrumentsPage() {
     const [instruments, setInstruments] = useState<InstrumentStatusItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [demoMode, setDemoMode] = useState(false);
     const [syncingId, setSyncingId] = useState<string | null>(null);
 
     const loadInstruments = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
+            setDemoMode(false);
             const data = await getInstruments();
             setInstruments(data);
         } catch (err) {
             console.error('Failed to load instruments', err);
-            setError('Unable to load instruments right now.');
+            setInstruments(MOCK_INSTRUMENT_STATUS_FALLBACK);
+            setDemoMode(true);
+            setError(null);
         } finally {
             setLoading(false);
         }
@@ -29,6 +34,16 @@ export default function InstrumentsPage() {
     }, [loadInstruments]);
 
     const handleSync = useCallback(async (id: string) => {
+        if (demoMode) {
+            setSyncingId(id);
+            setInstruments((current) =>
+                current.map((instrument) =>
+                    instrument.id === id ? { ...instrument, lastSync: 'Just now (demo)' } : instrument
+                )
+            );
+            setTimeout(() => setSyncingId(null), 600);
+            return;
+        }
         try {
             setSyncingId(id);
             setError(null);
@@ -40,7 +55,7 @@ export default function InstrumentsPage() {
         } finally {
             setSyncingId(null);
         }
-    }, []);
+    }, [demoMode]);
 
     const online = useMemo(() => instruments.filter((instrument) => instrument.status === 'online').length, [instruments]);
     const offline = useMemo(() => instruments.filter((instrument) => instrument.status === 'offline').length, [instruments]);
@@ -51,6 +66,19 @@ export default function InstrumentsPage() {
                 <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Laboratory / Equipment</p>
                 <h1 className="text-2xl font-bold text-slate-800 mt-0.5">Instruments</h1>
             </div>
+
+            {demoMode && (
+                <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 flex gap-3 items-start">
+                    <span className="material-icons text-amber-700 text-xl">precision_manufacturing</span>
+                    <div className="text-sm text-amber-950">
+                        <p className="font-bold">Instrument middleware offline</p>
+                        <p className="text-amber-900/90 mt-1">
+                            Showing mock analyser status cards for classroom / demo use. Live deployments typically pull
+                            ASTM / HL7 / vendor middleware queues; sync updates the last handshake timestamp only.
+                        </p>
+                    </div>
+                </div>
+            )}
 
             <div className="flex gap-4 mb-6">
                 <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2">
@@ -65,7 +93,7 @@ export default function InstrumentsPage() {
                 )}
             </div>
 
-            {error && (
+            {error && !demoMode && (
                 <div className="bg-red-50 border border-red-200 rounded-2xl px-5 py-3 mb-6 text-sm text-red-700">
                     {error}
                 </div>

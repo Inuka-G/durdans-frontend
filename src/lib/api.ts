@@ -61,15 +61,16 @@ const normalizeLabTest = (test: any) => {
 const getDefaultSupplies = () =>
     limsLabWorkflowData.supplies.map((item: any, index: number) => ({
         id: item.key,
-        itemNo: `SUP-${String(index + 1).padStart(4, '0')}`,
-        itemNumber: `SUP-${String(index + 1).padStart(4, '0')}`,
+        itemNo: item.itemNo ?? `SUP-${String(index + 1).padStart(4, '0')}`,
+        itemNumber: item.itemNo ?? `SUP-${String(index + 1).padStart(4, '0')}`,
         name: item.label,
         category: item.category,
-        currentStock: Number(item.reorderStock ?? item.minStock ?? 0),
+        tubeColor: item.tubeColor,
+        currentStock: Number(item.currentStock ?? item.reorderStock ?? item.minStock ?? 0),
         minStock: Number(item.minStock ?? 0),
-        maxStock: Number(item.reorderStock ?? item.minStock ?? 0) * 2,
+        maxStock: Number(item.maxStock ?? (Number(item.reorderStock ?? item.minStock ?? 0) * 2)),
         unit: item.unit ?? 'units',
-        lastRestocked: new Date().toISOString().slice(0, 10),
+        lastRestocked: item.lastRestocked ?? new Date().toISOString().slice(0, 10),
         expiryDate: '-',
     }));
 
@@ -279,7 +280,7 @@ export const getAuditLogs = async (params?: Record<string, unknown>) => {
 
 // --- Report dispatch ---
 
-export type ApiDeliveryMethod = 'EMAIL' | 'SMS' | 'PRINT' | 'PORTAL';
+export type ApiDeliveryMethod = 'EMAIL' | 'SMS' | 'WHATSAPP' | 'POST' | 'PRINT' | 'PORTAL';
 export type ApiDispatchItemStatus = 'PENDING' | 'PARTIAL' | 'DELIVERED' | 'FAILED';
 export type ApiDeliveryAttemptStatus = 'PENDING' | 'SENT' | 'DELIVERED' | 'FAILED';
 
@@ -303,6 +304,9 @@ export interface DeliveryAttempt {
     retryCount: number;
     dispatchedAt?: string | null;
     deliveredAt?: string | null;
+    recipientContact?: string | null;
+    trackingNumber?: string | null;
+    trackingUrl?: string | null;
 }
 
 export interface DispatchItemDetail {
@@ -327,6 +331,8 @@ export interface DeliveryRecordRow {
     status: ApiDispatchItemStatus;
     dispatchedTime: string;
     deliveredTime: string | null;
+    trackingNumber?: string | null;
+    trackingUrl?: string | null;
 }
 
 export interface FailedDeliveryRow {
@@ -388,7 +394,15 @@ export const listFailedDeliveries = async (params?: { branchCode?: string; limit
 
 export const dispatchReport = async (
     reportReference: string,
-    body: { methods: ApiDeliveryMethod[]; overrideEmail?: string; overridePhone?: string },
+    body: {
+        methods: ApiDeliveryMethod[];
+        overrideEmail?: string;
+        overridePhone?: string;
+        overrideWhatsappPhone?: string;
+        postalAddress?: string;
+        postalService?: string;
+        trackingNumber?: string;
+    },
     branchCode?: string
 ) => {
     const enc = encodeURIComponent(reportReference);
@@ -400,6 +414,11 @@ export const dispatchReport = async (
 
 export const retryDispatchAttempt = async (attemptId: string) => {
     const response = await axiosInstance.post(`/api/v1/dispatch/attempts/${attemptId}/retry`);
+    return response.data as DispatchItemDetail;
+};
+
+export const markDispatchAttemptDelivered = async (attemptId: string) => {
+    const response = await axiosInstance.post(`/api/v1/dispatch/attempts/${attemptId}/mark-delivered`);
     return response.data as DispatchItemDetail;
 };
 
@@ -425,6 +444,7 @@ export interface PreviousVisitSummary {
     resultId: string;
     sampleId: string;
     status?: string | null;
+    priorityLevel?: string | null;
     visitedAt?: string | null;
     parameterCount?: number | null;
     abnormalCount?: number | null;
@@ -439,6 +459,10 @@ export interface TestResultSummary {
     mltName?: string | null;
     qcStatus?: string | null;
     flag?: string | null;
+    /** Specimen urgency from accessioning: STAT, URGENT, NORMAL */
+    priorityLevel?: string | null;
+    /** Any parameter on this specimen has a critical panic flag */
+    hasCriticalFinding?: boolean | null;
     createdAt?: string | null;
     updatedAt?: string | null;
     technicianName?: string | null;
@@ -507,6 +531,7 @@ export interface VerificationHistoryItem {
     resultId: string;
     actionType?: string | null;
     testName?: string | null;
+    specimenPriority?: string | null;
     actionSummary?: string | null;
     performedBy?: string | null;
     actionAt?: string | null;
@@ -657,6 +682,13 @@ export interface SampleRejectRequest {
     rejectionNotes?: string;
 }
 
+export interface PreviousLabValue {
+    result: string;
+    flag: string | null;
+    collectedAt: string | null;
+    sampleBarcode: string;
+}
+
 export interface ResultParameter {
     parameterId: string;
     parameterName: string;
@@ -665,18 +697,33 @@ export interface ResultParameter {
     refLow: number | null;
     refHigh: number | null;
     flag: string | null;
+    previousValue?: PreviousLabValue | null;
 }
 
 export interface SampleResults {
     sampleId: string;
     barcode: string;
     orderId: string;
+    orderNo?: string | null;
+    orderItemId?: string | null;
     patientId: string;
     patientName: string;
     testName: string;
     status: string;
+    tubeType?: string | null;
+    priority?: string | null;
+    collectedAt?: string | null;
+    collectedBy?: string | null;
     mltNotes: string | null;
     results: ResultParameter[];
+}
+
+export interface MltResultActivityItem {
+    id: string;
+    action: string;
+    performedBy: string;
+    timestamp: string;
+    details: string | null;
 }
 
 export interface SubmitResultsRequest {
@@ -715,6 +762,7 @@ export interface MltAllWorklistItem {
     collectedAt: string | null;
 }
 
+/** Search/reprint row: `id` is the specimen UUID; `sampleId` is the human-readable barcode. */
 export interface SampleReprintItem {
     id: string;
     sampleId: string;
@@ -817,6 +865,11 @@ export const getSampleResults = async (id: string) => {
     return response.data as SampleResults;
 };
 
+export const getMltSampleResultActivity = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/mlt/samples/${id}/result-activity`);
+    return response.data as MltResultActivityItem[];
+};
+
 export const saveDraftResults = async (id: string, payload: SubmitResultsRequest) => {
     await axiosInstance.post(`/api/v1/mlt/samples/${id}/results/draft`, payload);
 };
@@ -896,6 +949,11 @@ export const getOrderById = async (id: string) => {
     return response.data.data;
 };
 
+export const getOrderTracking = async (id: string) => {
+    const response = await axiosInstance.get(`/api/v1/orders/${id}/tracking`);
+    return response.data.data;
+};
+
 export const cancelOrder = async (id: string) => {
     const response = await axiosInstance.patch(`/api/v1/orders/${id}/cancel`);
     return response.data.data;
@@ -972,6 +1030,38 @@ export const getCollectionHistory = async (page = 0, size = 10) => {
     return response.data.data;
 };
 
+export interface SpecimenSampleDetail {
+    id: string;
+    sampleId: string;
+    orderId: string | null;
+    priority: string;
+    testType: string | null;
+    testCodes: string[] | null;
+    tubeTypes: string[] | null;
+    waitTimeMinutes: number;
+    status: string;
+    patient: {
+        name?: string | null;
+        pid?: string | null;
+        age?: number | null;
+        gender?: string | null;
+        wardRoom?: string | null;
+    } | null;
+    collectedAt?: string | null;
+    collectedBy?: string | null;
+    rejectionReason?: string | null;
+    rejectionNotes?: string | null;
+    printCount: number;
+}
+
+export const getPhlebotomySampleDetail = async (sampleUuid: string): Promise<SpecimenSampleDetail> => {
+    const response = await axiosInstance.get(`/api/v1/phlebotomy/samples/${sampleUuid}`);
+    return response.data.data as SpecimenSampleDetail;
+};
+
+/** Same specimen detail endpoint; allowed for lab reception roles after verification workflows. */
+export const getReceptionSampleDetail = getPhlebotomySampleDetail;
+
 export const printSampleLabel = async (sampleId: string) => {
     const response = await axiosInstance.post(`/api/v1/phlebotomy/samples/${sampleId}/print-label`);
     return response.data.data;
@@ -982,11 +1072,14 @@ export const getSupplies = async () => {
     try {
         const response = await axiosInstance.get('/api/v1/supplies');
         const data = response.data?.data ?? [];
-        const list = Array.isArray(data) && data.length > 0 ? data : defaultSupplies;
+        const list = Array.isArray(data) ? data : [];
         if (typeof window !== 'undefined') {
-            localStorage.setItem('lims_supplies_cache', JSON.stringify(list));
+            localStorage.setItem(
+                'lims_supplies_cache',
+                JSON.stringify(list.length > 0 ? list : defaultSupplies)
+            );
         }
-        return list;
+        return list.length > 0 ? list : defaultSupplies;
     } catch (err: any) {
         if (typeof window !== 'undefined') {
             const cached = localStorage.getItem('lims_supplies_cache');

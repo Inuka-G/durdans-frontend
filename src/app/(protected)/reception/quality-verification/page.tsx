@@ -52,6 +52,7 @@ export default function QualityVerificationPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [checks, setChecks] = useState<Record<string, boolean>>({ window: true });
     const [notes, setNotes] = useState('');
+    const [rejectDraftActive, setRejectDraftActive] = useState(false);
     const [rejectReason, setRejectReason] = useState<RejectionReason>(DEFAULT_REASON);
     const [loading, setLoading] = useState(true);
     const [patientLoading, setPatientLoading] = useState(false);
@@ -139,6 +140,7 @@ export default function QualityVerificationPage() {
     useEffect(() => {
         setChecks({ window: true });
         setNotes('');
+        setRejectDraftActive(false);
         setRejectReason(DEFAULT_REASON);
         setError(null);
         setSuccessMessage(null);
@@ -276,6 +278,7 @@ export default function QualityVerificationPage() {
                 rejectionReason: rejectReason,
                 rejectionNotes: notes.trim() || undefined,
             });
+            setRejectDraftActive(false);
             setSuccessMessage(`Sample ${selectedSample.barcode} rejected and removed from the accessioning queue.`);
             await loadSamples();
             router.replace('/reception/quality-verification');
@@ -555,37 +558,42 @@ export default function QualityVerificationPage() {
                                     })}
                                 </div>
 
-                                <div className="px-6 py-4 border-t border-slate-100 space-y-4">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                                            Rejection Reason
-                                        </label>
-                                        <select
-                                            value={rejectReason}
-                                            onChange={(event) => setRejectReason(event.target.value as RejectionReason)}
-                                            className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-300"
-                                        >
-                                            {REJECTION_REASONS.map((reason) => (
-                                                <option key={reason} value={reason}>
-                                                    {formatStatusLabel(reason)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                                            Observations / Notes {rejectReason === 'OTHER' ? '(Required)' : '(Optional)'}
+                                {rejectDraftActive && (
+                                    <div className="px-6 py-4 border-t border-slate-100 space-y-4 bg-red-50/30">
+                                        <p className="text-xs font-semibold text-red-800">
+                                            You are documenting a rejection — complete the fields below, then confirm.
                                         </p>
-                                        <textarea
-                                            rows={3}
-                                            value={notes}
-                                            onChange={(event) => setNotes(event.target.value)}
-                                            placeholder="Enter any visible abnormalities or technical notes..."
-                                            className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl bg-slate-50/50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"
-                                        />
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                                                Rejection Reason
+                                            </label>
+                                            <select
+                                                value={rejectReason}
+                                                onChange={(event) => setRejectReason(event.target.value as RejectionReason)}
+                                                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-300"
+                                            >
+                                                {REJECTION_REASONS.map((reason) => (
+                                                    <option key={reason} value={reason}>
+                                                        {formatStatusLabel(reason)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                                                Observations / Notes {rejectReason === 'OTHER' ? '(Required)' : '(Optional)'}
+                                            </p>
+                                            <textarea
+                                                rows={3}
+                                                value={notes}
+                                                onChange={(event) => setNotes(event.target.value)}
+                                                placeholder="Enter rejection notes (required if reason is Other)..."
+                                                className="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-300 transition-all resize-none"
+                                            />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
 
                                 <div className="px-6 py-4 border-t border-slate-100">
                                     <div className="flex items-center gap-3 mb-4">
@@ -600,20 +608,47 @@ export default function QualityVerificationPage() {
                                         <span className="text-xs font-bold text-slate-400">{progress}/{checklist.length} checked</span>
                                     </div>
 
-                                    <div className="flex justify-end gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleReject()}
-                                            disabled={selectedSampleIsBusy}
-                                            className="flex items-center gap-1.5 px-5 py-2.5 border border-red-200 text-red-600 text-sm font-bold rounded-xl hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            <span className="material-icons text-sm">cancel</span>
-                                            {submittingAction === 'reject' ? 'Rejecting...' : 'Reject Sample'}
-                                        </button>
+                                    <div className="flex flex-wrap items-center gap-3 justify-end">
+                                        {rejectDraftActive && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setRejectDraftActive(false);
+                                                    setNotes('');
+                                                    setRejectReason(DEFAULT_REASON);
+                                                    setError(null);
+                                                }}
+                                                disabled={selectedSampleIsBusy}
+                                                className="mr-auto px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors disabled:opacity-50"
+                                            >
+                                                Cancel rejection
+                                            </button>
+                                        )}
+                                        {!rejectDraftActive ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setRejectDraftActive(true)}
+                                                disabled={selectedSampleIsBusy}
+                                                className="flex items-center gap-1.5 px-5 py-2.5 border border-red-200 text-red-600 text-sm font-bold rounded-xl hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                <span className="material-icons text-sm">cancel</span>
+                                                Reject Sample
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleReject()}
+                                                disabled={selectedSampleIsBusy}
+                                                className="flex items-center gap-1.5 px-5 py-2.5 border border-red-300 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                                            >
+                                                <span className="material-icons text-sm">cancel</span>
+                                                {submittingAction === 'reject' ? 'Rejecting...' : 'Confirm rejection'}
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => void handleAccept()}
-                                            disabled={!allRequiredPassed || selectedSampleIsBusy}
+                                            disabled={!allRequiredPassed || selectedSampleIsBusy || rejectDraftActive}
                                             className="flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
                                         >
                                             <span className="material-icons text-sm">verified</span>

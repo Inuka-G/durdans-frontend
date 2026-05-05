@@ -12,8 +12,10 @@ const ITEMS_PER_PAGE = 10;
 
 const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50" },
-    PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50" },
     SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50" },
+    WHATSAPP: { icon: "chat", color: "text-green-700", bg: "bg-green-50" },
+    POST: { icon: "local_shipping", color: "text-indigo-700", bg: "bg-indigo-50" },
+    PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50" },
 };
 
@@ -118,7 +120,7 @@ export default function DeliveryStatusPage() {
     const handleExportAuditLog = () => {
         const data = rows.length ? rows : overview;
         const exportRows = [
-            ["Report ID", "Patient", "Test", "Methods", "Status", "Dispatched", "Delivered"],
+            ["Report ID", "Patient", "Test", "Methods", "Status", "Dispatched", "Delivered", "Tracking"],
             ...data.map((r) => [
                 r.reportId,
                 r.patientName,
@@ -127,6 +129,7 @@ export default function DeliveryStatusPage() {
                 r.status,
                 r.dispatchedTime,
                 r.deliveredTime ?? "—",
+                r.trackingNumber ?? "",
             ]),
         ];
         const csv = exportRows.map((row) => row.join(",")).join("\n");
@@ -279,17 +282,18 @@ export default function DeliveryStatusPage() {
                                 <th className="px-4 py-4 border-b border-slate-100">Status</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Dispatched</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Delivered</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Tracking</th>
                                 <th className="px-6 py-4 border-b border-slate-100 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-16 text-slate-400 text-sm">Loading…</td>
+                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">Loading...</td>
                                 </tr>
                             ) : rows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-16 text-slate-400 text-sm">
+                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">
                                         No delivery records found.
                                     </td>
                                 </tr>
@@ -327,6 +331,17 @@ export default function DeliveryStatusPage() {
                                         <td className="px-4 py-4 text-xs font-semibold text-slate-600">{record.dispatchedTime}</td>
                                         <td className={`px-4 py-4 text-xs font-semibold ${record.deliveredTime ? "text-emerald-600" : "text-slate-400"}`}>
                                             {record.deliveredTime ?? "—"}
+                                        </td>
+                                        <td className="px-4 py-4 text-xs font-semibold text-slate-600">
+                                            {record.trackingNumber ? (
+                                                record.trackingUrl ? (
+                                                    <a href={record.trackingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                                                        {record.trackingNumber}
+                                                    </a>
+                                                ) : record.trackingNumber
+                                            ) : (
+                                                <span className="text-slate-400">-</span>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             {record.status === "FAILED" ? (

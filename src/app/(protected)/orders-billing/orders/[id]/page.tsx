@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
-import type { TestOrder } from '@/types/orders-billing';
+import type { OrderTrackingEvent, OrderTrackingResponse, OrderTrackingStep, TestOrder } from '@/types/orders-billing';
 import { formatCurrency, ORDER_STATUS_COLORS, PAYMENT_STATUS_COLORS, formatDate } from '@/constants/orders-billing';
-import { getOrderById, cancelOrder } from '@/lib/api';
+import { getOrderById, cancelOrder, getOrderTracking } from '@/lib/api';
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 
@@ -13,8 +13,10 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
     const resolvedParams = use(params);
 
     const [order, setOrder] = useState<TestOrder | null>(null);
+    const [tracking, setTracking] = useState<OrderTrackingResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [trackingError, setTrackingError] = useState<string | null>(null);
 
     const [isCancelling, setIsCancelling] = useState(false);
     const [isCancelled, setIsCancelled] = useState(false);
@@ -27,8 +29,15 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
             try {
                 setLoading(true);
                 setError(null);
+                setTrackingError(null);
                 const data = await getOrderById(resolvedParams.id);
                 setOrder(data);
+                try {
+                    const trackingData = await getOrderTracking(resolvedParams.id);
+                    setTracking(trackingData);
+                } catch (trackingErr: any) {
+                    setTrackingError(trackingErr?.message || 'Tracking timeline is not available for this order.');
+                }
             } catch (err: any) {
                 setError(err?.message || 'Failed to load order details.');
             } finally {
@@ -260,6 +269,77 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                         </div>
                     </div>
 
+                    {/* Order Tracking */}
+                    <div className={`mb-8 ${isCancelled ? 'opacity-40' : ''}`}>
+                        <div className="flex items-center justify-between gap-4 mb-4">
+                            <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <span className="material-icons text-primary">route</span>
+                                Order Tracking
+                            </h3>
+                            {tracking?.events?.length ? (
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                    {tracking.events.length} events
+                                </span>
+                            ) : null}
+                        </div>
+
+                        {trackingError ? (
+                            <div className="border border-amber-200 bg-amber-50 rounded-2xl p-4 text-sm text-amber-700 font-medium flex items-center gap-2">
+                                <span className="material-icons text-base">info</span>
+                                {trackingError}
+                            </div>
+                        ) : tracking ? (
+                            <div className="border border-slate-100 rounded-2xl overflow-hidden bg-slate-50/70">
+                                <div className="p-5 md:p-6 bg-white border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                                    <div className="flex items-start gap-4">
+                                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 ${tracking.orderStatus === 'COMPLETED' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
+                                            <span className="material-icons">{tracking.orderStatus === 'COMPLETED' ? 'task_alt' : 'radio_button_checked'}</span>
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Current Stage</p>
+                                            <h4 className="text-xl font-black text-slate-900">{tracking.currentStage}</h4>
+                                            {tracking.currentDescription && (
+                                                <p className="text-sm text-slate-500 mt-1 max-w-3xl">{tracking.currentDescription}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="text-left lg:text-right">
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Order</p>
+                                        <p className="font-black text-slate-800">{tracking.orderNo}</p>
+                                    </div>
+                                </div>
+
+                                <div className="p-5 md:p-6 border-b border-slate-100">
+                                    <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
+                                        {(tracking.steps ?? []).map((step) => (
+                                            <TrackingStepItem key={step.key} step={step} />
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="p-5 md:p-6">
+                                    {(tracking.events ?? []).length > 0 ? (
+                                        <div className="relative pl-8">
+                                            <div className="absolute left-3 top-2 bottom-2 w-px bg-slate-200" />
+                                            {tracking.events.map((event) => (
+                                                <TrackingEventItem key={event.id} event={event} />
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="py-8 text-center text-sm text-slate-400 font-medium">
+                                            No tracking events recorded yet.
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="border border-slate-100 rounded-2xl p-6 bg-slate-50/70 text-sm text-slate-400 font-medium flex items-center gap-2">
+                                <span className="material-icons text-base animate-spin">progress_activity</span>
+                                Loading tracking timeline...
+                            </div>
+                        )}
+                    </div>
+
                     {/* Ordered Tests Table */}
                     <div className={isCancelled ? 'opacity-40 grayscale pointer-events-none' : ''}>
                         <h3 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -307,4 +387,116 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
             </div>
         </div>
     );
+}
+
+function TrackingStepItem({ step }: { step: OrderTrackingStep }) {
+    const isCompleted = step.status === 'COMPLETED';
+    const isCurrent = step.status === 'CURRENT';
+    const isFailed = step.status === 'FAILED';
+
+    const icon = isCompleted ? 'check' : isFailed ? 'priority_high' : isCurrent ? 'radio_button_checked' : 'radio_button_unchecked';
+    const tone = isCompleted
+        ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+        : isFailed
+            ? 'bg-red-100 text-red-700 border-red-200'
+            : isCurrent
+                ? 'bg-blue-100 text-blue-700 border-blue-200'
+                : 'bg-white text-slate-400 border-slate-200';
+
+    return (
+        <div className={`min-h-[104px] rounded-xl border p-3 ${tone}`}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="material-icons text-lg">{icon}</span>
+                <span className="text-[10px] font-black uppercase tracking-wider">{step.description}</span>
+            </div>
+            <p className="text-sm font-black leading-tight text-slate-800">{step.label}</p>
+            <p className="text-[11px] font-semibold mt-2 opacity-80">{formatTrackingTime(step.timestamp)}</p>
+        </div>
+    );
+}
+
+function TrackingEventItem({ event }: { event: OrderTrackingEvent }) {
+    const isCompleted = event.status === 'COMPLETED';
+    const isCurrent = event.status === 'CURRENT';
+    const isFailed = event.status === 'FAILED';
+    const dotClass = isCompleted
+        ? 'bg-emerald-500 ring-emerald-100'
+        : isFailed
+            ? 'bg-red-500 ring-red-100'
+            : isCurrent
+                ? 'bg-blue-500 ring-blue-100'
+                : 'bg-slate-300 ring-slate-100';
+
+    return (
+        <div className="relative pb-5 last:pb-0">
+            <span className={`absolute -left-[25px] top-1 w-5 h-5 rounded-full ring-4 ${dotClass} flex items-center justify-center`}>
+                <span className="material-icons text-[13px] text-white">
+                    {isFailed ? 'close' : isCompleted ? 'check' : 'radio_button_checked'}
+                </span>
+            </span>
+            <div className="bg-white border border-slate-100 rounded-2xl p-4 shadow-sm">
+                <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-2">
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-black text-slate-800">{event.title}</h4>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                {event.stage}
+                            </span>
+                        </div>
+                        {event.description && (
+                            <p className="text-sm text-slate-500 mt-1 leading-relaxed">{event.description}</p>
+                        )}
+                    </div>
+                    <p className="text-xs font-bold text-slate-400 whitespace-nowrap">{formatTrackingTime(event.timestamp)}</p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-bold text-slate-500">
+                    {event.testName && <TrackingMeta icon="science" value={event.testName} />}
+                    {event.barcode && <TrackingMeta icon="qr_code_2" value={event.barcode} />}
+                    {event.performedBy && <TrackingMeta icon="person" value={event.performedBy} />}
+                    {event.method && <TrackingMeta icon="local_shipping" value={event.method} />}
+                    {event.trackingNumber && <TrackingMeta icon="tag" value={event.trackingNumber} />}
+                    {event.trackingUrl && (
+                        <a
+                            href={event.trackingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                        >
+                            <span className="material-icons text-sm">open_in_new</span>
+                            Track post
+                        </a>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function TrackingMeta({ icon, value }: { icon: string; value: string }) {
+    return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-100">
+            <span className="material-icons text-sm text-slate-400">{icon}</span>
+            {value}
+        </span>
+    );
+}
+
+function formatTrackingTime(value?: string | null) {
+    if (!value) {
+        return 'Pending';
+    }
+
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return value;
+    }
+
+    return parsed.toLocaleString('en-LK', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 }

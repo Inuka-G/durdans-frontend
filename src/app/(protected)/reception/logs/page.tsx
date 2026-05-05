@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { AxiosError } from 'axios';
 import { getAuditLogs, type AuditLog } from '@/lib/api';
 import { PRIORITY_COLORS, SAMPLE_STATUS_COLORS, formatStatusLabel } from '@/constants/sample-lifecycle';
@@ -12,6 +13,7 @@ type LogActionFilter = typeof ACTION_FILTERS[number];
 
 type AccessioningLogRow = {
     id: string;
+    entityId: string;
     sampleId: string;
     patientName: string;
     pid: string;
@@ -22,6 +24,7 @@ type AccessioningLogRow = {
     performedBy: string;
     timestamp: string;
     notes: string;
+    rejectionReason: string;
 };
 
 export default function AccessioningLogsPage() {
@@ -100,7 +103,7 @@ export default function AccessioningLogsPage() {
             return;
         }
 
-        const headers = ['Sample ID', 'Patient', 'PID', 'Test', 'Priority', 'Action', 'Status', 'Performed By', 'Timestamp', 'Notes'];
+        const headers = ['Sample ID', 'Patient', 'PID', 'Test', 'Priority', 'Action', 'Status', 'Rejection reason', 'Performed By', 'Timestamp', 'Notes'];
         const rows = filtered.map((log) => [
             log.sampleId,
             log.patientName,
@@ -109,6 +112,7 @@ export default function AccessioningLogsPage() {
             log.priority,
             log.action,
             log.status,
+            log.rejectionReason,
             log.performedBy,
             log.timestamp,
             log.notes,
@@ -194,18 +198,27 @@ export default function AccessioningLogsPage() {
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Priority</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Action</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Status</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Details</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">By</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Time</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">Loading accessioning logs...</td></tr>
+                                <tr><td colSpan={9} className="text-center py-12 text-slate-400">Loading accessioning logs...</td></tr>
                             ) : paginated.length === 0 ? (
-                                <tr><td colSpan={8} className="text-center py-12 text-slate-400">No accessioning logs found</td></tr>
+                                <tr><td colSpan={9} className="text-center py-12 text-slate-400">No accessioning logs found</td></tr>
                             ) : paginated.map((log) => (
                                 <tr key={log.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-5 py-3 font-semibold text-primary">{log.sampleId}</td>
+                                    <td className="px-5 py-3 font-semibold text-primary">
+                                        {log.entityId ? (
+                                            <Link href={`/reception/samples/${log.entityId}`} className="hover:underline">
+                                                {log.sampleId}
+                                            </Link>
+                                        ) : (
+                                            log.sampleId
+                                        )}
+                                    </td>
                                     <td className="px-4 py-3"><p className="font-medium text-slate-700">{log.patientName}</p><p className="text-xs text-slate-400">{log.pid}</p></td>
                                     <td className="px-4 py-3 text-slate-700">{log.testType}</td>
                                     <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PRIORITY_COLORS[log.priority] ?? 'bg-slate-100 text-slate-600'}`}>{log.priority}</span></td>
@@ -215,6 +228,15 @@ export default function AccessioningLogsPage() {
                                         </span>
                                     </td>
                                     <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${SAMPLE_STATUS_COLORS[log.status] ?? 'bg-slate-100 text-slate-600'}`}>{formatStatusLabel(log.status)}</span></td>
+                                    <td className="px-4 py-3 text-xs text-slate-600 max-w-[240px]">
+                                        {log.action === 'REJECTED' && log.rejectionReason ? (
+                                            <p className="font-semibold text-red-700">{formatStatusLabel(log.rejectionReason)}</p>
+                                        ) : null}
+                                        {log.notes ? (
+                                            <p className={`text-slate-500 whitespace-pre-wrap ${log.action === 'REJECTED' && log.rejectionReason ? 'mt-0.5' : ''}`}>{log.notes}</p>
+                                        ) : null}
+                                        {!log.rejectionReason && !log.notes ? <span className="text-slate-400">—</span> : null}
+                                    </td>
                                     <td className="px-4 py-3 text-slate-500 text-xs">{log.performedBy}</td>
                                     <td className="px-4 py-3 text-slate-500">{log.timestamp}</td>
                                 </tr>
@@ -246,6 +268,7 @@ function mapAuditLogToRow(log: AuditLog): AccessioningLogRow | null {
 
     return {
         id: log.id,
+        entityId: log.entityId?.trim() ?? '',
         sampleId: details.sampleId || log.entityId || 'UNKNOWN_SAMPLE',
         patientName: details.patientName || 'Unknown patient',
         pid: details.pid || log.patientCode || 'UNKNOWN_PATIENT',
@@ -256,6 +279,7 @@ function mapAuditLogToRow(log: AuditLog): AccessioningLogRow | null {
         performedBy: log.performedBy || 'SYSTEM',
         timestamp: formatTimestamp(log.timestamp),
         notes: details.notes || '',
+        rejectionReason: details.rejectionReason || '',
     };
 }
 

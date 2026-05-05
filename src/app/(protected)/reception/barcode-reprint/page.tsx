@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AxiosError } from 'axios';
 import {
     getPatientById,
+    printSampleLabel,
     searchSamplesForReprint,
     type Patient,
     type SampleReprintItem,
@@ -34,6 +35,7 @@ export default function BarcodeReprintPage() {
     const [error, setError] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [printQueue, setPrintQueue] = useState<string[]>([]);
+    const [recordingPrint, setRecordingPrint] = useState(false);
 
     useEffect(() => {
         if (initialQuery) {
@@ -113,34 +115,56 @@ export default function BarcodeReprintPage() {
         await loadPatient(sample);
     };
 
-    const handlePrint = () => {
+    const handlePrint = async () => {
         if (!selectedResult) {
             return;
         }
 
-        setPrintQueue((current) => [selectedResult.sampleId, ...current.filter((id) => id !== selectedResult.sampleId)]);
-        const opened = openPrintWindow({
-            sampleId: selectedResult.sampleId,
-            orderId: selectedResult.orderId ?? 'No order',
-            patientName: patientDisplayName ?? 'Unknown Patient',
-            patientCode: selectedResult.patient?.pid ?? 'No PID',
-            testType: selectedResult.testType ?? 'Unknown test',
-            testCodes: selectedResult.testCodes ?? [],
-            tubeTypes: selectedResult.tubeTypes ?? [],
-            tubeColorClass,
-        });
-
-        if (!opened) {
-            setError('The print window was blocked. Please allow popups for this site and try again.');
+        if (!selectedResult.id) {
+            setError('Unable to record this print — sample reference is incomplete. Refresh and try again.');
             return;
         }
 
-        if (returnTo) {
-            router.push(returnTo);
-            return;
-        }
+        setRecordingPrint(true);
+        setError(null);
+        setSuccessMessage(null);
 
-        setSuccessMessage(`Print dialog opened for ${selectedResult.sampleId}, and the label was added to the reprint queue.`);
+        try {
+            await printSampleLabel(selectedResult.id);
+            const barcodeText = selectedResult.sampleId;
+
+            setPrintQueue((current) => [barcodeText, ...current.filter((id) => id !== barcodeText)]);
+
+            const opened = openPrintWindow({
+                sampleId: barcodeText,
+                orderId: selectedResult.orderId ?? 'No order',
+                patientName: patientDisplayName ?? 'Unknown Patient',
+                patientCode: selectedResult.patient?.pid ?? 'No PID',
+                testType: selectedResult.testType ?? 'Unknown test',
+                testCodes: selectedResult.testCodes ?? [],
+                tubeTypes: selectedResult.tubeTypes ?? [],
+                tubeColorClass,
+            });
+
+            if (!opened) {
+                setError(
+                    'The label print was recorded for audit, but the print window was blocked. Allow popups and print again if needed.'
+                );
+                return;
+            }
+
+            if (returnTo) {
+                router.push(returnTo);
+                return;
+            }
+
+            setSuccessMessage(`Print recorded and dialog opened for ${barcodeText}.`);
+        } catch (err) {
+            console.error('Failed to record specimen label print from reception', err);
+            setError(getApiErrorMessage(err, 'Could not save the label print for audit. Please try again.'));
+        } finally {
+            setRecordingPrint(false);
+        }
     };
 
     const tubeColorClass = selectedResult?.tubeTypes?.[0]
@@ -388,16 +412,18 @@ export default function BarcodeReprintPage() {
                             <div className="flex gap-3">
                                 <button
                                     type="button"
-                                    onClick={handlePrint}
-                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 transition-colors"
+                                    onClick={() => void handlePrint()}
+                                    disabled={recordingPrint}
+                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <span className="material-icons text-sm">print</span>
-                                    Print Label
+                                    {recordingPrint ? 'Saving…' : 'Print Label'}
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={handlePrint}
-                                    className="px-4 py-2.5 border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors"
+                                    onClick={() => void handlePrint()}
+                                    disabled={recordingPrint}
+                                    className="px-4 py-2.5 border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <span className="material-icons text-sm">download</span>
                                 </button>

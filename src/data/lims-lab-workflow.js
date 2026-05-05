@@ -178,14 +178,14 @@ export const limsLabWorkflowData = {
         },
     ],
     supplies: [
-        { key: 'EDTA_PURPLE_TUBE', label: 'EDTA purple tubes', category: 'Collection tubes', unit: 'tubes', minStock: 150, reorderStock: 300 },
-        { key: 'SST_GOLD_TUBE', label: 'SST gold tubes', category: 'Collection tubes', unit: 'tubes', minStock: 150, reorderStock: 300 },
-        { key: 'CITRATE_BLUE_TUBE', label: 'Sodium citrate blue tubes', category: 'Collection tubes', unit: 'tubes', minStock: 50, reorderStock: 120 },
-        { key: 'HEPARIN_GREEN_TUBE', label: 'Lithium heparin green tubes', category: 'Collection tubes', unit: 'tubes', minStock: 50, reorderStock: 120 },
-        { key: 'URINE_CONTAINER', label: 'Sterile urine containers', category: 'Containers', unit: 'containers', minStock: 100, reorderStock: 250 },
-        { key: 'NEEDLE_21G', label: '21G needles', category: 'Phlebotomy', unit: 'needles', minStock: 100, reorderStock: 250 },
-        { key: 'BARCODE_LABELS', label: 'Thermal barcode labels', category: 'Labelling', unit: 'labels', minStock: 1000, reorderStock: 2500 },
-        { key: 'NITRILE_GLOVES', label: 'Nitrile gloves', category: 'PPE', unit: 'pairs', minStock: 500, reorderStock: 1200 },
+        { key: 'EDTA_PURPLE_TUBE', itemNo: 'SUP-0001', label: 'EDTA purple tubes', category: 'Collection tubes', unit: 'tubes', minStock: 150, currentStock: 300, maxStock: 600, tubeColor: '#a855f7', lastRestocked: '2026-05-05' },
+        { key: 'SST_GOLD_TUBE', itemNo: 'SUP-0002', label: 'SST gold tubes', category: 'Collection tubes', unit: 'tubes', minStock: 150, currentStock: 300, maxStock: 600, tubeColor: '#facc15', lastRestocked: '2026-05-05' },
+        { key: 'CITRATE_BLUE_TUBE', itemNo: 'SUP-0003', label: 'Sodium citrate blue tubes', category: 'Collection tubes', unit: 'tubes', minStock: 50, currentStock: 120, maxStock: 240, tubeColor: '#60a5fa', lastRestocked: '2026-05-05' },
+        { key: 'HEPARIN_GREEN_TUBE', itemNo: 'SUP-0004', label: 'Lithium heparin green tubes', category: 'Collection tubes', unit: 'tubes', minStock: 50, currentStock: 120, maxStock: 240, tubeColor: '#22c55e', lastRestocked: '2026-05-05' },
+        { key: 'URINE_CONTAINER', itemNo: 'SUP-0005', label: 'Sterile urine containers', category: 'Containers', unit: 'containers', minStock: 100, currentStock: 250, maxStock: 500, tubeColor: '#fde047', lastRestocked: '2026-05-05' },
+        { key: 'NEEDLE_21G', itemNo: 'SUP-0006', label: '21G needles', category: 'Phlebotomy', unit: 'needles', minStock: 100, currentStock: 250, maxStock: 500, tubeColor: '#64748b', lastRestocked: '2026-05-05' },
+        { key: 'BARCODE_LABELS', itemNo: 'SUP-0007', label: 'Thermal barcode labels', category: 'Labelling', unit: 'labels', minStock: 1000, currentStock: 2500, maxStock: 5000, tubeColor: '#0ea5e9', lastRestocked: '2026-05-05' },
+        { key: 'NITRILE_GLOVES', itemNo: 'SUP-0008', label: 'Nitrile gloves', category: 'PPE', unit: 'pairs', minStock: 500, currentStock: 1200, maxStock: 2400, tubeColor: '#334155', lastRestocked: '2026-05-05' },
     ],
     instruments: [
         {
