@@ -1,25 +1,33 @@
 'use client';
 
 import { useCallback, useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { PRIORITY_COLORS } from '@/constants/sample-lifecycle';
 import { getCollectionHistory } from '@/lib/api';
 import type { CollectionHistoryEntry } from '@/types/sample-lifecycle';
 
 const PAGE_SIZE = 8;
-const STATUS_COLORS: Record<string, string> = { COLLECTED: 'bg-emerald-100 text-emerald-700', REJECTED: 'bg-red-100 text-red-700', IN_TRANSIT: 'bg-cyan-100 text-cyan-700' };
+const STATUS_COLORS: Record<string, string> = {
+    COLLECTED: 'bg-emerald-100 text-emerald-700',
+    REJECTED: 'bg-red-100 text-red-700',
+    RECOLLECTION_REQUIRED: 'bg-orange-100 text-orange-700',
+    IN_TRANSIT: 'bg-cyan-100 text-cyan-700'
+};
 type RawCollectionHistoryItem = {
     id?: string | number;
     sampleId?: string | number;
     patientName?: string;
     pid?: string;
     testCodes?: string[];
+    tubeType?: string;
     priority?: CollectionHistoryEntry['priority'];
     status?: CollectionHistoryEntry['status'];
     collectedAt?: string;
     collectedBy?: string;
     waitTime?: number | string;
     rejectionNotes?: string;
+    printCount?: number;
 };
 
 function formatWaitTime(minutes?: number) {
@@ -37,12 +45,6 @@ function formatWaitTime(minutes?: number) {
     }
 
     return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
-}
-
-function getEventTimestamp(value?: string) {
-    if (!value) return Number.MAX_SAFE_INTEGER;
-    const timestamp = new Date(value).getTime();
-    return Number.isFinite(timestamp) ? timestamp : Number.MAX_SAFE_INTEGER;
 }
 
 function formatEventDateTime(value?: string) {
@@ -72,20 +74,20 @@ export default function CollectionHistoryPage() {
             const data = await getCollectionHistory(0, 100);
             const rawItems = data as { content?: RawCollectionHistoryItem[] } | RawCollectionHistoryItem[] | null | undefined;
             const items: RawCollectionHistoryItem[] = Array.isArray(rawItems) ? rawItems : rawItems?.content ?? [];
-            const rows: CollectionHistoryEntry[] = [...items]
-                .sort((a, b) => getEventTimestamp(a.collectedAt) - getEventTimestamp(b.collectedAt))
-                .map((item) => ({
+            const rows: CollectionHistoryEntry[] = [...items].map((item) => ({
                 id: String(item?.id ?? item?.sampleId ?? ''),
                 sampleId: String(item?.sampleId ?? '-'),
                 patientName: item?.patientName ?? '-',
                 pid: item?.pid ?? '-',
                 testCodes: Array.isArray(item?.testCodes) ? item.testCodes : [],
+                tubeType: item?.tubeType ? String(item.tubeType) : undefined,
                 priority: item?.priority ?? 'NORMAL',
                 status: item?.status ?? 'IN_TRANSIT',
                 collectedAt: formatEventDateTime(item?.collectedAt),
                 collectedBy: item?.collectedBy ?? '-',
                 waitTime: Number(item?.waitTime ?? 0),
                 rejectionNotes: item?.rejectionNotes,
+                printCount: Number(item?.printCount ?? 0),
             }));
             setCollectionHistory(rows);
         } catch (error) {
@@ -117,7 +119,7 @@ export default function CollectionHistoryPage() {
         <div>
             <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-800">Collection History</h1>
-                <p className="text-sm text-slate-500 mt-1">View past collection activity and outcomes for the current session.</p>
+                <p className="text-sm text-slate-500 mt-1">Review collected, rejected, and recollection-required specimens from the laboratory system. Open a row for full detail and label printing.</p>
             </div>
 
             {selectedRejection && (
@@ -185,6 +187,7 @@ export default function CollectionHistoryPage() {
                             <option>All Status</option>
                             <option>COLLECTED</option>
                             <option>REJECTED</option>
+                            <option>RECOLLECTION_REQUIRED</option>
                             <option>IN_TRANSIT</option>
                         </select>
                     </div>
@@ -208,7 +211,14 @@ export default function CollectionHistoryPage() {
                                 <tr><td colSpan={8} className="text-center py-12 text-slate-400">No results found</td></tr>
                             ) : paginated.map((h) => (
                                 <tr key={h.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-5 py-3 font-semibold text-primary">{h.sampleId}</td>
+                                    <td className="px-5 py-3">
+                                        <Link
+                                            href={`/phlebotomy/collection-history/${encodeURIComponent(h.id)}`}
+                                            className="font-semibold text-primary hover:underline"
+                                        >
+                                            {h.sampleId}
+                                        </Link>
+                                    </td>
                                     <td className="px-4 py-3"><p className="font-medium text-slate-700">{h.patientName}</p><p className="text-xs text-slate-400">{h.pid}</p></td>
                                     <td className="px-4 py-3"><div className="flex gap-1 flex-wrap">{h.testCodes.map(c => <span key={c} className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{c}</span>)}</div></td>
                                     <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${PRIORITY_COLORS[h.priority]}`}>{h.priority}</span></td>

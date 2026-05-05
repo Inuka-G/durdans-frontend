@@ -38,14 +38,3 @@ export const MOCK_DASHBOARD_STATS = {
     collectedToday: 61,
     rejections: 3,
 };
-
-export const MOCK_COLLECTION_HISTORY = [
-    { id: 'h1', sampleId: 'S-90001', patientName: 'Mohamed Shafi', pid: 'DH-40281', testCodes: ['FBC', 'CRP', 'ESR'], priority: 'URGENT' as const, status: 'COLLECTED' as const, collectedAt: '10:22 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 22 },
-    { id: 'h2', sampleId: 'S-90002', patientName: 'Anula Rathnayake', pid: 'DH-38822', testCodes: ['Lipid Profile', 'HbA1c'], priority: 'NORMAL' as const, status: 'COLLECTED' as const, collectedAt: '10:15 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 8 },
-    { id: 'h3', sampleId: 'S-90003', patientName: 'Devin Samarasinghe', pid: 'DH-41002', testCodes: ['PT/INR'], priority: 'NORMAL' as const, status: 'REJECTED' as const, collectedAt: '09:58 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 5 },
-    { id: 'h4', sampleId: 'S-90004', patientName: 'Kanthi Wijetunge', pid: 'DH-40531', testCodes: ['Troponin I', 'UAE'], priority: 'URGENT' as const, status: 'COLLECTED' as const, collectedAt: '09:45 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 14 },
-    { id: 'h5', sampleId: 'S-90005', patientName: 'Ruwan Jayawardena', pid: 'DH-39021', testCodes: ['Blood Culture'], priority: 'STAT' as const, status: 'IN_TRANSIT' as const, collectedAt: '09:30 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 3 },
-    { id: 'h6', sampleId: 'S-90006', patientName: 'Priya Rajan', pid: 'DH-41091', testCodes: ['Urine Culture'], priority: 'NORMAL' as const, status: 'COLLECTED' as const, collectedAt: '09:10 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 10 },
-    { id: 'h7', sampleId: 'S-90007', patientName: 'Nimal Perera', pid: 'DH-38200', testCodes: ['Na', 'K', 'Cl'], priority: 'URGENT' as const, status: 'COLLECTED' as const, collectedAt: '08:55 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 18 },
-    { id: 'h8', sampleId: 'S-90008', patientName: 'Sanduni Wickramasinghe', pid: 'DH-37450', testCodes: ['TSH', 'T4'], priority: 'NORMAL' as const, status: 'COLLECTED' as const, collectedAt: '08:40 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 7 },
-];

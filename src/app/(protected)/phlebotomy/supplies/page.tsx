@@ -54,12 +54,14 @@ function normalizeSupplies(list: RawSupply[]): InventorySupply[] {
 
 function generateNextItemNo(supplies: InventorySupply[]) {
     const maxNumber = supplies.reduce((max, supply) => {
-        const match = supply.itemNo?.match(/\d+/g);
-        const value = match ? Number(match.join('')) : 0;
+        const raw = supply.itemNo ?? '';
+        const supMatch = raw.match(/SUP-(\d+)/i);
+        const itmMatch = raw.match(/ITM-(\d+)/i);
+        const value = supMatch ? Number(supMatch[1]) : itmMatch ? Number(itmMatch[1]) : 0;
         return Number.isFinite(value) ? Math.max(max, value) : max;
     }, 0);
 
-    return `ITM-${String(maxNumber + 1).padStart(4, '0')}`;
+    return `SUP-${String(maxNumber + 1).padStart(4, '0')}`;
 }
 
 function generateColor(seed: number) {

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
     getVerificationHistory,
     VerificationHistoryItem,
 } from "@/lib/api";
+import { PRIORITY_COLORS, formatStatusLabel } from "@/constants/sample-lifecycle";
 
 const PAGE_SIZE = 10;
 
@@ -63,6 +65,7 @@ const formatTimestamp = (value?: string | null) => {
 };
 
 export default function VerificationHistoryPage() {
+    const router = useRouter();
     const [historyItems, setHistoryItems] = useState<VerificationHistoryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -163,17 +166,19 @@ export default function VerificationHistoryPage() {
                         <thead className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                             <tr>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Timestamp</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Priority</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Result ID</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Test Group</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Action</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Performed By</th>
                                 <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">Notes</th>
+                                <th className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 text-right">Case</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
                             {loading ? (
                                 <tr>
-                                    <td colSpan={6} className="px-4 py-16 text-center text-slate-500">
+                                    <td colSpan={8} className="px-4 py-16 text-center text-slate-500">
                                         <div className="flex flex-col items-center gap-3">
                                             <span className="material-icons animate-spin text-primary text-3xl">
                                                 sync
@@ -186,7 +191,7 @@ export default function VerificationHistoryPage() {
                                 </tr>
                             ) : error ? (
                                 <tr>
-                                    <td colSpan={6} className="px-4 py-16 text-center text-slate-500">
+                                    <td colSpan={8} className="px-4 py-16 text-center text-slate-500">
                                         <div className="flex flex-col items-center gap-3">
                                             <span className="material-icons text-4xl text-red-200">
                                                 error
@@ -197,7 +202,7 @@ export default function VerificationHistoryPage() {
                                 </tr>
                             ) : historyItems.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} className="px-4 py-16 text-center text-slate-500">
+                                    <td colSpan={8} className="px-4 py-16 text-center text-slate-500">
                                         <div className="flex flex-col items-center gap-3">
                                             <span className="material-icons text-4xl text-slate-200">
                                                 history
@@ -225,14 +230,40 @@ export default function VerificationHistoryPage() {
                                                 </span>
                                             </td>
                                             <td className="px-4 py-3">
-                                                <span className="text-sm font-mono font-semibold text-slate-800">
+                                                {item.specimenPriority ? (
+                                                    <span
+                                                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                                            PRIORITY_COLORS[
+                                                                item.specimenPriority.toUpperCase() as keyof typeof PRIORITY_COLORS
+                                                            ] ?? "bg-slate-100 text-slate-600"
+                                                        }`}
+                                                    >
+                                                        {formatStatusLabel(item.specimenPriority)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-sm text-slate-400">—</span>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span
+                                                    className="text-sm font-mono font-semibold text-slate-800 break-all"
+                                                    title={item.resultId}
+                                                >
                                                     {item.resultId}
                                                 </span>
                                             </td>
                                             <td className="px-4 py-3">
-                                                <span className="text-sm font-semibold text-slate-700">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (item.resultId) {
+                                                            router.push(`/verification/review/${item.resultId}`);
+                                                        }
+                                                    }}
+                                                    className="text-left text-sm font-semibold text-sky-700 hover:text-sky-900 hover:underline"
+                                                >
                                                     {item.testName || "Unknown Test Group"}
-                                                </span>
+                                                </button>
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span
@@ -250,6 +281,19 @@ export default function VerificationHistoryPage() {
                                                 <span className="text-sm text-slate-500">
                                                     {item.notes || "-"}
                                                 </span>
+                                            </td>
+                                            <td className="px-4 py-3 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (item.resultId) {
+                                                            router.push(`/verification/review/${item.resultId}`);
+                                                        }
+                                                    }}
+                                                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-50"
+                                                >
+                                                    Review case
+                                                </button>
                                             </td>
                                         </tr>
                                     );

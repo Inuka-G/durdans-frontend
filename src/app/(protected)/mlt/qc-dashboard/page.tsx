@@ -1,6 +1,7 @@
 'use client';
 
 import { QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
+import { MOCK_QC_DASHBOARD_DATA } from '@/mock/mlt.mock';
 import { getQcDashboard, type QcDashboardData } from '@/lib/api';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -23,16 +24,20 @@ export default function QCDashboardPage() {
     const [dashboard, setDashboard] = useState<QcDashboardData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [demoMode, setDemoMode] = useState(false);
 
     const loadDashboard = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
+            setDemoMode(false);
             const data = await getQcDashboard();
             setDashboard(data);
         } catch (err) {
             console.error('Failed to load QC dashboard', err);
-            setError('Unable to load QC dashboard right now.');
+            setDashboard(MOCK_QC_DASHBOARD_DATA);
+            setDemoMode(true);
+            setError(null);
         } finally {
             setLoading(false);
         }
@@ -53,6 +58,20 @@ export default function QCDashboardPage() {
                 <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Laboratory / Quality Control</p>
                 <h1 className="text-2xl font-bold text-slate-800 mt-0.5">QC Dashboard</h1>
             </div>
+
+            {demoMode && (
+                <div className="mb-6 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-3 flex gap-3 items-start">
+                    <span className="material-icons text-violet-600 text-xl">science</span>
+                    <div className="text-sm text-violet-900">
+                        <p className="font-bold">Demo QC data</p>
+                        <p className="text-violet-800/90 mt-1">
+                            No live middleware or analyser interface detected — showing representative QC runs so training
+                            and UI reviews can continue without hardware. When the API is available, live Westgard / L-J
+                            style summaries replace this block automatically.
+                        </p>
+                    </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
                 {[
@@ -80,7 +99,7 @@ export default function QCDashboardPage() {
                 </div>
             )}
 
-            {error && (
+            {error && !demoMode && (
                 <div className="bg-red-50 border border-red-200 rounded-2xl px-5 py-3 mb-6 text-sm text-red-700">
                     {error}
                 </div>

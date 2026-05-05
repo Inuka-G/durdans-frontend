@@ -1,6 +1,8 @@
 // src/mock/mlt.mock.ts
 // Rich mock data for MLT worklist, all-worklist, instruments
 
+import type { InstrumentStatusItem, QcDashboardData } from '@/lib/api';
+
 export interface MLTPatient {
     name: string;
     pid: string;
@@ -64,15 +66,110 @@ export interface Instrument {
     lastSync: string;
     testsToday: number;
     location: string;
-    qcStatus: string;
+    qcStatus: 'PASS' | 'WARN' | 'FAIL';
 }
 
 export const MOCK_INSTRUMENTS: Instrument[] = [
     { id: 'i1', name: 'Sysmex XN-1000', type: 'Haematology Analyser', model: 'XN-1000', serial: 'SYS-2021-4421', status: 'online', lastSync: '2 mins ago', testsToday: 142, location: 'Haematology Lab — Bench 2', qcStatus: 'PASS' },
     { id: 'i2', name: 'Cobas C311', type: 'Clinical Chemistry Analyser', model: 'C311', serial: 'COB-2020-8812', status: 'online', lastSync: '5 mins ago', testsToday: 98, location: 'Biochemistry Lab — Bench 1', qcStatus: 'PASS' },
-    { id: 'i3', name: 'BioFire RP2.1', type: 'Molecular Diagnostics', model: 'FilmArray RP2.1', serial: 'BIO-2022-3301', status: 'offline', lastSync: '1 hr ago', testsToday: 0, location: 'Microbiology Lab — Room 3', qcStatus: 'N/A' },
+    { id: 'i3', name: 'BioFire RP2.1', type: 'Molecular Diagnostics', model: 'FilmArray RP2.1', serial: 'BIO-2022-3301', status: 'offline', lastSync: '1 hr ago', testsToday: 0, location: 'Microbiology Lab — Room 3', qcStatus: 'WARN' },
     { id: 'i4', name: 'Cobas e411', type: 'Immunoassay Analyser', model: 'e411', serial: 'COB-2019-5521', status: 'busy', lastSync: '1 min ago', testsToday: 64, location: 'Immunology Lab — Bench 3', qcStatus: 'WARN' },
 ];
+
+/** Used when the API is unreachable — mirrors typical LIS QC summaries. */
+export const MOCK_QC_DASHBOARD_DATA: QcDashboardData = {
+    totalRuns: 6,
+    passed: 5,
+    warnings: 1,
+    failures: 0,
+    runs: [
+        {
+            id: 'qc-mock-1',
+            instrument: 'Sysmex XN-1000',
+            testGroup: 'Full Blood Count',
+            level: 'Normal',
+            result: '5.2',
+            expected: '5.0 ± 0.3',
+            sd: '0.7 SD',
+            status: 'PASS',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '08:15 AM',
+        },
+        {
+            id: 'qc-mock-2',
+            instrument: 'Roche cobas c 311',
+            testGroup: 'Chemistry — Level 1',
+            level: 'Normal',
+            result: '182',
+            expected: '180 ± 6',
+            sd: '0.33 SD',
+            status: 'PASS',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '08:42 AM',
+        },
+        {
+            id: 'qc-mock-3',
+            instrument: 'Roche cobas c 311',
+            testGroup: 'HbA1c QC',
+            level: 'High',
+            result: '9.8',
+            expected: '8.5 ± 0.4',
+            sd: '3.25 SD',
+            status: 'WARN',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '09:05 AM',
+        },
+        {
+            id: 'qc-mock-4',
+            instrument: 'Urine workstation',
+            testGroup: 'Urinalysis dipstick',
+            level: 'Negative control',
+            result: 'Negative',
+            expected: 'Negative',
+            sd: '—',
+            status: 'PASS',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '09:20 AM',
+        },
+        {
+            id: 'qc-mock-5',
+            instrument: 'Sysmex XN-1000',
+            testGroup: 'Full Blood Count',
+            level: 'Low',
+            result: '2.05',
+            expected: '2.0 ± 0.2',
+            sd: '0.25 SD',
+            status: 'PASS',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '09:55 AM',
+        },
+        {
+            id: 'qc-mock-6',
+            instrument: 'Immunoassay analyser',
+            testGroup: 'TSH line',
+            level: 'Normal',
+            result: '2.1',
+            expected: '2.0 ± 0.15',
+            sd: '0.67 SD',
+            status: 'PASS',
+            performedBy: 'MLT (offline demo)',
+            timestamp: '10:10 AM',
+        },
+    ],
+};
+
+export const MOCK_INSTRUMENT_STATUS_FALLBACK: InstrumentStatusItem[] = MOCK_INSTRUMENTS.map((i) => ({
+    id: i.id,
+    name: i.name,
+    type: i.type,
+    model: i.model,
+    serial: i.serial,
+    status: i.status,
+    lastSync: i.lastSync,
+    testsToday: i.testsToday,
+    location: i.location,
+    qcStatus: i.qcStatus,
+}));
 
 // Import simulation: number of results queued per instrument
 export const INSTRUMENT_IMPORT_COUNTS: Record<string, number> = {

@@ -12,8 +12,10 @@ const ITEMS_PER_PAGE = 10;
 
 const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email" },
-    PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print" },
     SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS" },
+    WHATSAPP: { icon: "chat", color: "text-green-700", bg: "bg-green-50", label: "WhatsApp" },
+    POST: { icon: "local_shipping", color: "text-indigo-700", bg: "bg-indigo-50", label: "Post" },
+    PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50", label: "Portal" },
 };
 
@@ -303,7 +305,7 @@ export default function FailedDeliveriesPage() {
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">Loading…</td>
+                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">Loading...</td>
                                 </tr>
                             ) : paginated.length === 0 ? (
                                 <tr>

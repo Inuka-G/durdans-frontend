@@ -2,18 +2,21 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { FLAG_COLORS, QC_STATUS_CONFIG } from '@/constants/sample-lifecycle';
-import { getPendingVerificationResults, TestResultSummary } from '@/lib/api';
+import { PRIORITY_COLORS, QC_STATUS_CONFIG, formatStatusLabel } from '@/constants/sample-lifecycle';
+import { getPendingVerificationResults, type TestResultSummary } from '@/lib/api';
 
 const PAGE_SIZE = 10;
 
-const isCriticalFlag = (flag?: string | null) => {
-    if (!flag) {
+/** Critical panic on any analyte (legacy rows may only have aggregate `flag`). */
+const hasCriticalTriage = (result: TestResultSummary) => {
+    if (result.hasCriticalFinding === true) {
+        return true;
+    }
+    if (result.hasCriticalFinding === false) {
         return false;
     }
-
-    const normalizedFlag = flag.toUpperCase();
-    return normalizedFlag === 'CRITICAL_HIGH' || normalizedFlag === 'CRITICAL_LOW';
+    const flag = result.flag?.toUpperCase();
+    return flag === 'CRITICAL_HIGH' || flag === 'CRITICAL_LOW';
 };
 
 const formatTimestamp = (value?: string | null) => {
@@ -66,16 +69,16 @@ const getQcStatusConfig = (qcStatus?: string | null) => {
     return { label: qcStatus, className: 'bg-slate-100 text-slate-700' };
 };
 
-const getFlagConfig = (flag?: string | null) => {
-    if (!flag) {
-        return { label: '—', className: 'bg-slate-100 text-slate-700' };
+const getSpecimenPriorityBadge = (priorityLevel?: string | null) => {
+    if (!priorityLevel) {
+        return { label: '—', className: 'bg-slate-100 text-slate-600' };
     }
 
-    const normalizedFlag = flag.toUpperCase();
+    const key = priorityLevel.toUpperCase() as keyof typeof PRIORITY_COLORS;
 
     return {
-        label: normalizedFlag.replace(/_/g, ' '),
-        className: FLAG_COLORS[normalizedFlag] || 'bg-slate-100 text-slate-700'
+        label: formatStatusLabel(priorityLevel),
+        className: PRIORITY_COLORS[key] ?? 'bg-slate-100 text-slate-600'
     };
 };
 
@@ -132,14 +135,15 @@ export default function PendingVerificationPage() {
                 query.length === 0 ||
                 result.resultId.toLowerCase().includes(query) ||
                 (result.patientName ?? '').toLowerCase().includes(query) ||
-                (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query);
+                (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query) ||
+                (result.priorityLevel ?? '').toLowerCase().includes(query);
 
             const matchesStatus =
                 statusFilter === 'ALL' ||
                 (statusFilter === 'PENDING' && result.status === 'ENTERED') ||
                 (statusFilter === 'RETURNED_TO_SUPERVISOR' &&
                     result.status === 'RETURNED_FOR_RECHECK') ||
-                (statusFilter === 'CRITICAL' && isCriticalFlag(result.flag));
+                (statusFilter === 'CRITICAL' && hasCriticalTriage(result));
 
             return matchesSearch && matchesStatus;
         });
@@ -149,7 +153,7 @@ export default function PendingVerificationPage() {
     const returnedToSupervisorCount = results.filter(
         (result) => result.status === 'RETURNED_FOR_RECHECK'
     ).length;
-    const criticalPending = results.filter((result) => isCriticalFlag(result.flag)).length;
+    const criticalPending = results.filter((result) => hasCriticalTriage(result)).length;
     const isFiltering = searchQuery.trim().length > 0 || statusFilter !== 'ALL';
 
     const allVisibleSelected =
@@ -290,7 +294,7 @@ export default function PendingVerificationPage() {
                             type="text"
                             value={searchQuery}
                             onChange={(event) => setSearchQuery(event.target.value)}
-                            placeholder="Search by result ID, patient, or technician"
+                            placeholder="Search by result ID, patient, technician, or priority"
                             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white"
                         />
                     </div>
@@ -326,7 +330,7 @@ export default function PendingVerificationPage() {
                                         QC Status
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Flag
+                                        Priority Level
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                                         Status
@@ -390,7 +394,16 @@ export default function PendingVerificationPage() {
 
                                         return (
                                             <React.Fragment key={result.resultId}>
-                                                <tr className="transition hover:bg-slate-50">
+                                                <tr
+                                                    className="cursor-pointer transition hover:bg-slate-50"
+                                                    onClick={(event) => {
+                                                        const target = event.target as HTMLElement;
+                                                        if (target.closest('button, a, input, label')) {
+                                                            return;
+                                                        }
+                                                        handleReview(result.resultId);
+                                                    }}
+                                                >
                                                     <td className="px-4 py-4 align-top">
                                                         <input
                                                             type="checkbox"
@@ -446,12 +459,12 @@ export default function PendingVerificationPage() {
 
                                                     <td className="px-4 py-4 align-top">
                                                         {(() => {
-                                                            const flag = getFlagConfig(result.flag);
+                                                            const priority = getSpecimenPriorityBadge(result.priorityLevel);
                                                             return (
                                                                 <span
-                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${flag.className}`}
+                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${priority.className}`}
                                                                 >
-                                                                    {flag.label}
+                                                                    {priority.label}
                                                                 </span>
                                                             );
                                                         })()}
