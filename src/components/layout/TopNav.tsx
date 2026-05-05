@@ -16,15 +16,14 @@ export default function TopNav() {
 
     // Map backend linkUrls → correct frontend routes
     const URL_MAP: Record<string, string> = {
-    "/phlebotomy": "/phlebotomy/worklist",
-    "/lab-reception": "/reception/accessioning",
-    "/lab-testing": "/mlt/worklist",
-    "/lab-supervision": "/verification/pending",
-    "/pathology": "/clinical/worklist",
-    "/report-dispatch": "/dispatch/dashboard",
-    "/orders-billing": "/orders-billing/create-order",
-};
-
+        "/phlebotomy": "/phlebotomy/worklist",
+        "/lab-reception": "/reception/accessioning",
+        "/lab-testing": "/mlt/worklist",
+        "/lab-supervision": "/verification/pending",
+        "/pathology": "/clinical/worklist",
+        "/report-dispatch": "/dispatch/dashboard",
+        "/orders-billing": "/orders-billing/create-order",
+    };
 
     // Module prefix for active-tab highlighting
     const PREFIX_MAP: Record<string, string> = {
@@ -115,7 +114,7 @@ export default function TopNav() {
             }
         }
         loadMetadata();
-    }, []);
+    }, [pathname]);
 
     return (
         <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50">
