@@ -6,6 +6,29 @@ import { useEffect, useState } from "react";
 import { getMetadata, NavItem } from "@/lib/api";
 import { usePathname } from "next/navigation";
 
+const NAV_ORDER: Record<string, number> = {
+    "/dashboard": 10,
+    "/orders-billing": 20,
+    "/phlebotomy": 30,
+    "/lab-reception": 40,
+    "/lab-testing": 50,
+    "/lab-supervision": 60,
+    "/pathology": 70,
+    "/report-dispatch": 80,
+};
+
+const sortNavItems = (items: NavItem[]) =>
+    [...items].sort((a, b) => {
+        const aOrder = NAV_ORDER[a.linkUrl] ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = NAV_ORDER[b.linkUrl] ?? Number.MAX_SAFE_INTEGER;
+
+        if (aOrder !== bOrder) {
+            return aOrder - bOrder;
+        }
+
+        return 0;
+    });
+
 export default function TopNav() {
     const { logout, user } = useAuth();
     const pathname = usePathname();
@@ -104,7 +127,7 @@ export default function TopNav() {
         async function loadMetadata() {
             try {
                 const metadata = await getMetadata();
-                setNavItems(metadata.navItems);
+                setNavItems(sortNavItems(metadata.navItems));
             } catch (error) {
                 console.error("Failed to load metadata", error);
                 // Fallback
