@@ -21,28 +21,28 @@ const formatReferenceRange = (low?: number | null, high?: number | null) => {
     return `${low} - ${high}`;
 };
 
+const RESULT_FLAG_CONFIG: Record<string, { label: string; className: string }> = {
+    NORMAL: { label: 'NORMAL', className: 'bg-slate-100 text-slate-600' },
+    LOW: { label: 'LOW', className: 'bg-amber-100 text-amber-700' },
+    HIGH: { label: 'HIGH', className: 'bg-amber-100 text-amber-700' },
+    CRITICAL_LOW: { label: 'CRITICAL LOW', className: 'bg-red-100 text-red-700' },
+    CRITICAL_HIGH: { label: 'CRITICAL HIGH', className: 'bg-red-100 text-red-700' },
+};
+
 const getFlagDisplay = (flag?: string | null) => {
-    if (!flag || flag === 'NORMAL') {
+    if (!flag) {
         return '-';
     }
 
-    if (flag === 'HIGH') {
-        return 'H';
+    return RESULT_FLAG_CONFIG[flag.toUpperCase()]?.label ?? formatEnumTokenLabel(flag);
+};
+
+const getFlagClassName = (flag?: string | null) => {
+    if (!flag) {
+        return 'text-slate-400';
     }
 
-    if (flag === 'LOW') {
-        return 'L';
-    }
-
-    if (flag === 'CRITICAL_HIGH') {
-        return 'HH';
-    }
-
-    if (flag === 'CRITICAL_LOW') {
-        return 'LL';
-    }
-
-    return flag;
+    return RESULT_FLAG_CONFIG[flag.toUpperCase()]?.className ?? 'bg-slate-100 text-slate-600';
 };
 
 const formatWorkflowStatusLabel = (status?: string | null) => {
@@ -155,9 +155,7 @@ export default function ReviewCasePage() {
     }, [resultDetail]);
 
     const abnormalCount = labResults.filter((row) => row.isAbnormal).length;
-    const criticalCount = labResults.filter(
-        (row) => row.rawFlag === 'CRITICAL_HIGH' || row.rawFlag === 'CRITICAL_LOW'
-    ).length;
+    const criticalCount = labResults.filter((row) => row.isAbnormal).length;
     const specimenPriorityBadge = useMemo(() => {
         const raw = resultDetail?.priority;
         if (!raw) {
@@ -547,15 +545,11 @@ export default function ReviewCasePage() {
                                             {row.unit}
                                         </td>
                                         <td className="px-4 py-3">
-                                            {row.flag === '-' ? (
-                                                <span className="text-slate-400 text-sm">-</span>
+                                            {!row.rawFlag ? (
+                                                <span className="text-sm text-slate-400">-</span>
                                             ) : (
                                                 <span
-                                                    className={`inline-flex items-center justify-center min-w-6 h-6 px-1 rounded-md text-[11px] font-bold ${
-                                                        row.flag === 'H' || row.flag === 'HH'
-                                                            ? 'bg-red-100 text-red-700'
-                                                            : 'bg-yellow-100 text-yellow-800'
-                                                    }`}
+                                                    className={`inline-flex items-center justify-center min-h-6 rounded-md px-2 py-1 text-[11px] font-bold ${getFlagClassName(row.rawFlag)}`}
                                                 >
                                                     {row.flag}
                                                 </span>
@@ -737,7 +731,7 @@ export default function ReviewCasePage() {
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-600 leading-relaxed italic bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                    "{resultDetail.mltNotes || 'No MLT notes available.'}"
+                                    &quot;{resultDetail.mltNotes || 'No MLT notes available.'}&quot;
                                 </p>
                             </div>
                         </div>
@@ -771,7 +765,7 @@ export default function ReviewCasePage() {
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-600 leading-relaxed italic bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                        "{resultDetail.clinicalNote}"
+                                        &quot;{resultDetail.clinicalNote}&quot;
                                     </p>
                                 </div>
                             </div>

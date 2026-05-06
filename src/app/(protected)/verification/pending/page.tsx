@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { PRIORITY_COLORS, QC_STATUS_CONFIG, formatStatusLabel } from '@/constants/sample-lifecycle';
 import { getPendingVerificationResults, type TestResultSummary } from '@/lib/api';
@@ -8,16 +8,36 @@ import { formatDisplayId } from '@/lib/format-id';
 
 const PAGE_SIZE = 10;
 
-/** Critical panic on any analyte (legacy rows may only have aggregate `flag`). */
+/** Any non-normal analyte flag needs supervisor attention. */
 const hasCriticalTriage = (result: TestResultSummary) => {
     if (result.hasCriticalFinding === true) {
         return true;
     }
-    if (result.hasCriticalFinding === false) {
-        return false;
-    }
     const flag = result.flag?.toUpperCase();
-    return flag === 'CRITICAL_HIGH' || flag === 'CRITICAL_LOW';
+    return Boolean(flag && flag !== 'NORMAL');
+};
+
+const RESULT_FLAG_CONFIG: Record<string, { label: string; className: string }> = {
+    NORMAL: { label: 'NORMAL', className: 'bg-slate-100 text-slate-600' },
+    LOW: { label: 'LOW', className: 'bg-amber-100 text-amber-700' },
+    HIGH: { label: 'HIGH', className: 'bg-amber-100 text-amber-700' },
+    CRITICAL_LOW: { label: 'CRITICAL LOW', className: 'bg-red-100 text-red-700' },
+    CRITICAL_HIGH: { label: 'CRITICAL HIGH', className: 'bg-red-100 text-red-700' }
+};
+
+const getResultFlagBadge = (flag?: string | null, hasCriticalFinding?: boolean | null) => {
+    if (hasCriticalFinding && (!flag || flag.toUpperCase() === 'NORMAL')) {
+        return RESULT_FLAG_CONFIG.CRITICAL_HIGH;
+    }
+
+    if (!flag) {
+        return { label: '-', className: 'bg-slate-100 text-slate-600' };
+    }
+
+    return RESULT_FLAG_CONFIG[flag.toUpperCase()] ?? {
+        label: formatStatusLabel(flag),
+        className: 'bg-slate-100 text-slate-600'
+    };
 };
 
 const formatTimestamp = (value?: string | null) => {
@@ -98,7 +118,7 @@ export default function PendingVerificationPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const loadPendingResults = async () => {
+    const loadPendingResults = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
@@ -122,11 +142,11 @@ export default function PendingVerificationPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [currentPage]);
 
     useEffect(() => {
         void loadPendingResults();
-    }, [currentPage, pathname]);
+    }, [loadPendingResults, pathname]);
 
     const filteredResults = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
@@ -139,7 +159,8 @@ export default function PendingVerificationPage() {
                 displayResultId.includes(query) ||
                 (result.patientName ?? '').toLowerCase().includes(query) ||
                 (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query) ||
-                (result.priorityLevel ?? '').toLowerCase().includes(query);
+                (result.priorityLevel ?? '').toLowerCase().includes(query) ||
+                (result.flag ?? '').toLowerCase().includes(query);
 
             const matchesStatus =
                 statusFilter === 'ALL' ||
@@ -333,6 +354,9 @@ export default function PendingVerificationPage() {
                                         QC Status
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Result Flag
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                                         Priority Level
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -347,7 +371,7 @@ export default function PendingVerificationPage() {
                             <tbody className="divide-y divide-slate-100 bg-white">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                        <td colSpan={10} className="px-6 py-14 text-center">
                                             <div className="mx-auto flex max-w-md flex-col items-center gap-3">
                                                 <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-slate-800" />
                                                 <p className="text-sm font-medium text-slate-700">
@@ -358,7 +382,7 @@ export default function PendingVerificationPage() {
                                     </tr>
                                 ) : error ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                        <td colSpan={10} className="px-6 py-14 text-center">
                                             <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
                                                 <p className="text-base font-semibold text-slate-900">{error}</p>
                                                 <button
@@ -375,7 +399,7 @@ export default function PendingVerificationPage() {
                                     </tr>
                                 ) : filteredResults.length === 0 ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-14 text-center">
+                                        <td colSpan={10} className="px-6 py-14 text-center">
                                             <div className="mx-auto max-w-md">
                                                 <p className="text-base font-semibold text-slate-900">
                                                     {isFiltering
@@ -394,11 +418,12 @@ export default function PendingVerificationPage() {
                                     filteredResults.map((result) => {
                                         const isReturned = result.status === 'RETURNED_FOR_RECHECK';
                                         const isExpanded = expandedReason === result.resultId;
+                                        const hasCritical = hasCriticalTriage(result);
 
                                         return (
                                             <React.Fragment key={result.resultId}>
                                                 <tr
-                                                    className="cursor-pointer transition hover:bg-slate-50"
+                                                    className={`cursor-pointer transition hover:bg-slate-50 ${hasCritical ? 'bg-red-50/40' : ''}`}
                                                     onClick={(event) => {
                                                         const target = event.target as HTMLElement;
                                                         if (target.closest('button, a, input, label')) {
@@ -463,6 +488,22 @@ export default function PendingVerificationPage() {
 
                                                     <td className="px-4 py-4 align-top">
                                                         {(() => {
+                                                            const flag = getResultFlagBadge(
+                                                                result.flag,
+                                                                result.hasCriticalFinding
+                                                            );
+                                                            return (
+                                                                <span
+                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${flag.className}`}
+                                                                >
+                                                                    {flag.label}
+                                                                </span>
+                                                            );
+                                                        })()}
+                                                    </td>
+
+                                                    <td className="px-4 py-4 align-top">
+                                                        {(() => {
                                                             const priority = getSpecimenPriorityBadge(result.priorityLevel);
                                                             return (
                                                                 <span
@@ -513,7 +554,7 @@ export default function PendingVerificationPage() {
 
                                                 {isReturned && isExpanded && (
                                                     <tr className="bg-amber-50/60">
-                                                        <td colSpan={9} className="px-6 py-4">
+                                                        <td colSpan={10} className="px-6 py-4">
                                                             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                                                                 <p className="text-sm font-semibold text-amber-900">
                                                                     {getVerificationLabel(result.status)}
