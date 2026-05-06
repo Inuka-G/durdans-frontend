@@ -82,6 +82,10 @@ function formatWaitTime(minutes?: number) {
     return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
 }
 
+function isRecollectionSample(sample: Sample) {
+    return sample.status === 'RECOLLECTION_REQUIRED';
+}
+
 export default function PhlebotomyWorklistPage() {
     const router = useRouter();
     const pathname = usePathname();
@@ -352,9 +356,23 @@ export default function PhlebotomyWorklistPage() {
                             ) : paginated.length === 0 ? (
                                 <tr><td colSpan={6} className="text-center py-12 text-slate-400">No samples match your search criteria</td></tr>
                             ) : paginated.map((sample) => (
-                                <tr key={sample.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
+                                <tr
+                                    key={sample.id}
+                                    className={`border-b border-slate-50 last:border-0 transition-colors ${
+                                        isRecollectionSample(sample)
+                                            ? 'bg-amber-50/35 hover:bg-amber-50/60'
+                                            : 'hover:bg-slate-50/50'
+                                    }`}
+                                >
                                     <td className="px-5 py-3">
-                                        <p className="font-semibold text-slate-700">{sample.patient.name}</p>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="font-semibold text-slate-700">{sample.patient.name}</p>
+                                            {isRecollectionSample(sample) && (
+                                                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                                                    Recollection
+                                                </span>
+                                            )}
+                                        </div>
                                         <p className="text-xs text-slate-400">{sample.patient.pid} • {sample.patient.age}Y {sample.patient.gender}</p>
                                         {sample.patient.wardRoom && <p className="text-xs text-primary mt-0.5">{sample.patient.wardRoom}</p>}
                                     </td>
@@ -385,8 +403,19 @@ export default function PhlebotomyWorklistPage() {
                                     </td>
                                     <td className="px-4 py-3 text-right">
                                         <div className="flex justify-end gap-2">
-                                            <button disabled={actionLoadingId === sample.id} onClick={() => handleCollect(sample.id, sample.sampleId)} className="px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                                                <span className="material-icons text-sm mr-1 align-middle">play_arrow</span>Collect
+                                            <button
+                                                disabled={actionLoadingId === sample.id}
+                                                onClick={() => handleCollect(sample.id, sample.sampleId)}
+                                                className={`px-3 py-1.5 text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                                    isRecollectionSample(sample)
+                                                        ? 'bg-amber-600 hover:bg-amber-700'
+                                                        : 'bg-primary hover:bg-primary/90'
+                                                }`}
+                                            >
+                                                <span className="material-icons text-sm mr-1 align-middle">
+                                                    {isRecollectionSample(sample) ? 'refresh' : 'play_arrow'}
+                                                </span>
+                                                {isRecollectionSample(sample) ? 'Recollect' : 'Collect'}
                                             </button>
                                             <button disabled={actionLoadingId === sample.id} onClick={() => openRejectForm(sample)} className="px-3 py-1.5 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                                                 <span className="material-icons text-sm mr-1 align-middle">cancel</span>Reject
