@@ -40,7 +40,6 @@ const DELTA_CHECK_THRESHOLD_PCT = 40;
 type EditableParameter = ResultParameter & {
     result: string;
     flag: string;
-    manualFlag: string | null;
 };
 
 type DisplayResultFlag = 'NORMAL' | 'LOW' | 'HIGH' | 'CRITICAL_HIGH' | 'CRITICAL_LOW';
@@ -122,8 +121,7 @@ export default function ResultEntryPage() {
                 data.results.map((parameter) => ({
                     ...parameter,
                     result: parameter.result ?? '',
-                    flag: parameter.flag ?? '',
-                    manualFlag: null,
+                    flag: resolveInitialFlag(parameter),
                 }))
             );
             setMltNotes(data.mltNotes ?? '');
@@ -187,19 +185,8 @@ export default function ResultEntryPage() {
     const handleResultChange = (parameterId: string, value: string) => {
         setParameters((current) =>
             current.map((parameter) =>
-                parameter.parameterId === parameterId ? { ...parameter, result: value } : parameter
-            )
-        );
-    };
-
-    const handleManualFlagChange = (parameterId: string, value: string) => {
-        setParameters((current) =>
-            current.map((parameter) =>
                 parameter.parameterId === parameterId
-                    ? {
-                          ...parameter,
-                          manualFlag: value === 'AUTO' ? null : value,
-                      }
+                    ? { ...parameter, result: value, flag: resolveFlagForValue(parameter, value) ?? '' }
                     : parameter
             )
         );
@@ -244,7 +231,6 @@ export default function ResultEntryPage() {
             results: source.map((parameter) => ({
                 parameterId: parameter.parameterId,
                 result: parameter.result.trim(),
-                ...(parameter.manualFlag ? { flag: parameter.manualFlag } : {}),
             })),
             mltNotes: mltNotes.trim() || undefined,
         };
@@ -477,7 +463,7 @@ export default function ResultEntryPage() {
                             <div className="flex items-start gap-2">
                                 <span className="material-icons text-amber-600 text-base mt-0.5">warning</span>
                                 <div className="text-[11px] text-amber-800 font-semibold leading-snug space-y-1">
-                                    {hasCritical && <p>Critical flags present — verify against clinical context.</p>}
+                                    {hasCritical && <p>Critical result detected - confirm result before submission.</p>}
                                     {hasDeltaAlert && (
                                         <p>
                                             Delta-check: one or more analytes changed ≥ {DELTA_CHECK_THRESHOLD_PCT}% vs
@@ -697,15 +683,14 @@ export default function ResultEntryPage() {
                                 </div>
 
                                 <div className="overflow-x-auto">
-                                    <div className="min-w-[980px] grid grid-cols-[minmax(140px,1fr)_minmax(100px,0.9fr)_72px_minmax(72px,0.7fr)_56px_minmax(110px,1fr)_96px_minmax(108px,1fr)] px-6 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-50 bg-slate-50/40 gap-2">
+                                    <div className="min-w-[920px] grid grid-cols-[minmax(140px,1fr)_minmax(100px,0.9fr)_72px_minmax(72px,0.7fr)_56px_minmax(110px,1fr)_minmax(124px,0.9fr)] px-6 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-50 bg-slate-50/40 gap-2">
                                         <span>Parameter</span>
                                         <span className="text-center">Previous</span>
                                         <span className="text-center">Δ %</span>
                                         <span className="text-center">Result</span>
                                         <span className="text-center">Unit</span>
                                         <span className="text-center">Reference</span>
-                                        <span className="text-right">Flag</span>
-                                        <span className="text-center">Manual panic</span>
+                                        <span className="text-center">Flag</span>
                                     </div>
 
                                     {parameters.map((parameter) => {
@@ -729,7 +714,7 @@ export default function ResultEntryPage() {
                                         return (
                                             <div
                                                 key={parameter.parameterId}
-                                                className={`min-w-[980px] grid grid-cols-[minmax(140px,1fr)_minmax(100px,0.9fr)_72px_minmax(72px,0.7fr)_56px_minmax(110px,1fr)_96px_minmax(108px,1fr)] items-center px-6 py-3.5 border-b border-slate-50 last:border-0 gap-2 transition-colors ${
+                                                className={`min-w-[920px] grid grid-cols-[minmax(140px,1fr)_minmax(100px,0.9fr)_72px_minmax(72px,0.7fr)_56px_minmax(110px,1fr)_minmax(124px,0.9fr)] items-center px-6 py-3.5 border-b border-slate-50 last:border-0 gap-2 transition-colors ${
                                                     isCritical
                                                         ? 'bg-red-50/40'
                                                         : deltaWarn
@@ -776,26 +761,13 @@ export default function ResultEntryPage() {
                                                 >
                                                     {formatReferenceRange(parameter)}
                                                 </span>
-                                                <div className="flex justify-end">
-                                                    <span
-                                                        className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-bold tracking-wide ${flagClass}`}
-                                                    >
-                                                        {flagLabel}
-                                                    </span>
-                                                </div>
                                                 <div className="flex justify-center">
-                                                    <select
-                                                        value={parameter.manualFlag ?? 'AUTO'}
-                                                        onChange={(e) =>
-                                                            handleManualFlagChange(parameter.parameterId, e.target.value)
-                                                        }
-                                                        disabled={isReadOnly}
-                                                        className="text-[10px] font-bold border border-slate-200 rounded-lg px-1 py-1.5 bg-white text-slate-600 max-w-[108px] disabled:opacity-50"
+                                                    <span
+                                                        title={displayFlag ? 'Automatically calculated from reference range' : 'Enter a result to calculate the flag'}
+                                                        className={`inline-flex min-w-[86px] items-center justify-center rounded-lg px-2 py-1 text-[10px] font-bold tracking-wide ${flagClass}`}
                                                     >
-                                                        <option value="AUTO">Auto flag</option>
-                                                        <option value="CRITICAL_LOW">Panic low</option>
-                                                        <option value="CRITICAL_HIGH">Panic high</option>
-                                                    </select>
+                                                        {displayFlag ? flagLabel : 'NO FLAG'}
+                                                    </span>
                                                 </div>
                                             </div>
                                         );
@@ -910,30 +882,50 @@ function formatReferenceRange(parameter: ResultParameter) {
 }
 
 function getDisplayFlag(parameter: EditableParameter): DisplayResultFlag | null {
-    if (parameter.manualFlag === 'CRITICAL_HIGH' || parameter.manualFlag === 'CRITICAL_LOW') {
-        return parameter.manualFlag;
-    }
-
     if (!parameter.result?.trim()) {
         return null;
     }
 
+    const calculatedFlag = resolveFlagForValue(parameter, parameter.result);
+    if (calculatedFlag) {
+        return calculatedFlag;
+    }
+
     const backendFlag = parameter.flag as DisplayResultFlag | null;
-    if (backendFlag === 'CRITICAL_HIGH' || backendFlag === 'CRITICAL_LOW') {
+    if (isDisplayResultFlag(backendFlag)) {
         return backendFlag;
     }
 
-    const numericResult = parseNumericValue(parameter.result);
+    return null;
+}
 
+function resolveInitialFlag(parameter: ResultParameter) {
+    return resolveFlagForValue(parameter, parameter.result ?? '') ?? (isDisplayResultFlag(parameter.flag) ? parameter.flag : '');
+}
+
+function resolveFlagForValue(parameter: ResultParameter, value: string) {
+    if (!value.trim()) {
+        return null;
+    }
+
+    const numericResult = parseNumericValue(value);
     if (numericResult !== null) {
         const refLow = parameter.refLow ?? null;
         const refHigh = parameter.refHigh ?? null;
 
         if (refLow !== null && numericResult < Number(refLow)) {
+            if (numericResult < Number(refLow) * 0.7) {
+                return 'CRITICAL_LOW';
+            }
+
             return 'LOW';
         }
 
         if (refHigh !== null && numericResult > Number(refHigh)) {
+            if (numericResult > Number(refHigh) * 1.3) {
+                return 'CRITICAL_HIGH';
+            }
+
             return 'HIGH';
         }
 
@@ -942,7 +934,11 @@ function getDisplayFlag(parameter: EditableParameter): DisplayResultFlag | null 
         }
     }
 
-    return backendFlag ?? null;
+    return isDisplayResultFlag(parameter.flag) ? parameter.flag : null;
+}
+
+function isDisplayResultFlag(flag: string | null | undefined): flag is DisplayResultFlag {
+    return flag === 'NORMAL' || flag === 'LOW' || flag === 'HIGH' || flag === 'CRITICAL_HIGH' || flag === 'CRITICAL_LOW';
 }
 
 function computeDeltaPercent(previousRaw: string, currentRaw: string): number | null {

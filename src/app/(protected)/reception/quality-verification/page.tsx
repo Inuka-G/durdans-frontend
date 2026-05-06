@@ -33,6 +33,7 @@ const TUBE_TYPE_HINTS: Record<string, string> = {
 };
 
 const REQUIRED_CHECKS = ['barcode', 'container', 'condition', 'window'];
+const CHECKS_STORAGE_PREFIX = 'reception-verification-checks';
 
 type ChecklistItem = {
     id: string;
@@ -45,6 +46,7 @@ export default function QualityVerificationPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const selectedSampleId = searchParams.get('sampleId');
+    const barcodeReprinted = searchParams.get('barcodeReprinted') === 'true';
 
     const [samples, setSamples] = useState<MltWorklistItem[]>([]);
     const [selectedSample, setSelectedSample] = useState<MltWorklistItem | null>(null);
@@ -146,6 +148,18 @@ export default function QualityVerificationPage() {
         setSuccessMessage(null);
     }, [selectedSample?.sampleId]);
 
+    useEffect(() => {
+        if (!selectedSample || !barcodeReprinted) {
+            return;
+        }
+
+        const storedChecks = readStoredChecks(selectedSample.sampleId);
+        clearStoredChecks(selectedSample.sampleId);
+        setChecks({ window: true, ...storedChecks, barcode: true });
+        setSuccessMessage('Barcode reprint recorded. Barcode integrity has been marked as complete.');
+        router.replace(`/reception/quality-verification?sampleId=${selectedSample.sampleId}`, { scroll: false });
+    }, [barcodeReprinted, router, selectedSample]);
+
     const filteredSamples = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
 
@@ -227,6 +241,7 @@ export default function QualityVerificationPage() {
             returnTo: `/reception/quality-verification?sampleId=${selectedSample.sampleId}`,
         });
 
+        storeChecks(selectedSample.sampleId, checks);
         router.push(`/reception/barcode-reprint?${params.toString()}`);
     };
 
@@ -247,9 +262,10 @@ export default function QualityVerificationPage() {
 
         try {
             await acceptSample(selectedSample.sampleId);
+            clearStoredChecks(selectedSample.sampleId);
             setSuccessMessage(`Sample ${selectedSample.barcode} accepted and queued for MLT analysis.`);
             await loadSamples();
-            router.replace('/reception/quality-verification');
+            router.replace('/reception/accessioning');
         } catch (err) {
             console.error('Failed to accept sample from quality verification', err);
             setError(getApiErrorMessage(err, 'Failed to accept the sample. Please try again.'));
@@ -278,10 +294,11 @@ export default function QualityVerificationPage() {
                 rejectionReason: rejectReason,
                 rejectionNotes: notes.trim() || undefined,
             });
+            clearStoredChecks(selectedSample.sampleId);
             setRejectDraftActive(false);
             setSuccessMessage(`Sample ${selectedSample.barcode} rejected and removed from the accessioning queue.`);
             await loadSamples();
-            router.replace('/reception/quality-verification');
+            router.replace('/reception/accessioning');
         } catch (err) {
             console.error('Failed to reject sample from quality verification', err);
             setError(getApiErrorMessage(err, 'Failed to reject the sample. Please try again.'));
@@ -750,4 +767,50 @@ function getApiErrorMessage(error: unknown, fallbackMessage: string) {
     }
 
     return fallbackMessage;
+}
+
+function getChecksStorageKey(sampleId: string) {
+    return `${CHECKS_STORAGE_PREFIX}:${sampleId}`;
+}
+
+function storeChecks(sampleId: string, checks: Record<string, boolean>) {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    window.sessionStorage.setItem(getChecksStorageKey(sampleId), JSON.stringify(checks));
+}
+
+function readStoredChecks(sampleId: string) {
+    if (typeof window === 'undefined') {
+        return {};
+    }
+
+    const raw = window.sessionStorage.getItem(getChecksStorageKey(sampleId));
+    if (!raw) {
+        return {};
+    }
+
+    try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return {};
+        }
+
+        return Object.fromEntries(
+            Object.entries(parsed).filter((entry): entry is [string, boolean] => (
+                typeof entry[0] === 'string' && typeof entry[1] === 'boolean'
+            ))
+        );
+    } catch {
+        return {};
+    }
+}
+
+function clearStoredChecks(sampleId: string) {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    window.sessionStorage.removeItem(getChecksStorageKey(sampleId));
 }
