@@ -36,6 +36,7 @@ export default function BarcodeReprintPage() {
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [printQueue, setPrintQueue] = useState<string[]>([]);
     const [recordingPrint, setRecordingPrint] = useState(false);
+    const [readyToReturn, setReadyToReturn] = useState(false);
 
     useEffect(() => {
         if (initialQuery) {
@@ -65,6 +66,7 @@ export default function BarcodeReprintPage() {
         setError(null);
         setSuccessMessage(null);
         setSelectedPatient(null);
+        setReadyToReturn(false);
 
         try {
             const data = await searchSamplesForReprint(searchQuery.trim());
@@ -112,6 +114,7 @@ export default function BarcodeReprintPage() {
         setSelectedPatient(null);
         setError(null);
         setSuccessMessage(null);
+        setReadyToReturn(false);
         await loadPatient(sample);
     };
 
@@ -128,6 +131,7 @@ export default function BarcodeReprintPage() {
         setRecordingPrint(true);
         setError(null);
         setSuccessMessage(null);
+        setReadyToReturn(false);
 
         try {
             await printSampleLabel(selectedResult.id);
@@ -154,7 +158,8 @@ export default function BarcodeReprintPage() {
             }
 
             if (returnTo) {
-                router.push(returnTo);
+                setReadyToReturn(true);
+                setSuccessMessage(`Print recorded for ${barcodeText}. After saving or printing the label, return to verification.`);
                 return;
             }
 
@@ -247,7 +252,19 @@ export default function BarcodeReprintPage() {
 
             {successMessage && (
                 <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {successMessage}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <span>{successMessage}</span>
+                        {returnTo && readyToReturn && (
+                            <button
+                                type="button"
+                                onClick={() => router.push(withReturnFlag(returnTo, 'barcodeReprinted', 'true'))}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+                            >
+                                <span className="material-icons text-sm">check</span>
+                                Return to Verification
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
 
@@ -274,7 +291,7 @@ export default function BarcodeReprintPage() {
                         {loading ? 'Searching...' : 'Search'}
                     </button>
                 </div>
-                <p className="text-xs text-slate-400 mt-2">Try: `SMP-TEST-001`, `PAT-TEST-001`, or `ORD-TEST-001`</p>
+                <p className="text-xs text-slate-400 mt-2">Try: `DH-20260506-00100006`, `PAT2026-00001`, or `ORD-20260506-010002`</p>
             </div>
 
             {selectedResult ? (
@@ -465,6 +482,16 @@ function buildBarcodePattern(sampleId: string) {
         const base = char.charCodeAt(0) + index;
         return [base % 3 === 0 ? 3 : 1, base % 2 === 0 ? 2 : 1];
     });
+}
+
+function withReturnFlag(returnTo: string, key: string, value: string) {
+    const [path, hash = ''] = returnTo.split('#');
+    const [pathname, query = ''] = path.split('?');
+    const params = new URLSearchParams(query);
+    params.set(key, value);
+
+    const nextUrl = `${pathname}?${params.toString()}`;
+    return hash ? `${nextUrl}#${hash}` : nextUrl;
 }
 
 type PrintWindowPayload = {

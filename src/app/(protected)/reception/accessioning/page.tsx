@@ -81,8 +81,7 @@ export default function ReceptionAccessioningPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Sample Accessioning</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Open a sample to verify it pre-analytically, then accept or reject from the verification
-                        workspace.
+                        Open sample details first, then continue to verification from the sample detail view.
                     </p>
                 </div>
                 <button
@@ -213,18 +212,12 @@ export default function ReceptionAccessioningPage() {
                                                 </span>
                                             </td>
                                             <td className="px-4 py-3 text-right">
-                                                <div className="flex justify-end gap-2 flex-wrap">
+                                                <div className="flex justify-end">
                                                     <Link
                                                         href={`/reception/samples/${sample.sampleId}`}
                                                         className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
                                                     >
                                                         Details
-                                                    </Link>
-                                                    <Link
-                                                        href={`/reception/quality-verification?sampleId=${sample.sampleId}`}
-                                                        className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
-                                                    >
-                                                        Verify
                                                     </Link>
                                                 </div>
                                             </td>
