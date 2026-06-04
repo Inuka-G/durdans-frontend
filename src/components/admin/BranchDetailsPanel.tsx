@@ -1,21 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { Branch } from "@/lib/api";
 
 interface BranchDetailsPanelProps {
+    branch: Branch | null | undefined;
     onClose: () => void;
     onEditClick?: () => void;
     onChangeAdminClick?: () => void;
 }
 
-export default function BranchDetailsPanel({ onClose, onEditClick, onChangeAdminClick }: BranchDetailsPanelProps) {
+export default function BranchDetailsPanel({ branch, onClose, onEditClick, onChangeAdminClick }: BranchDetailsPanelProps) {
+    const health = branch?.healthScore || 92;
+
     return (
         <div className="h-full flex flex-col bg-white overflow-hidden font-sans text-slate-900">
 
             {/* Header */}
             <div className="flex justify-between items-start p-6 border-b border-slate-100">
                 <div>
-                    <h2 className="text-xl font-extrabold text-[#1a2b4b] tracking-tight">Branch Details</h2>
+                    <h2 className="text-xl font-extrabold text-[#1a2b4b] tracking-tight">{branch?.branchName || "Branch Details"}</h2>
                     <p className="text-[13px] font-medium text-slate-500 mt-1">Monitoring and Administrative Controls</p>
                 </div>
                 <button
@@ -43,21 +47,23 @@ export default function BranchDetailsPanel({ onClose, onEditClick, onChangeAdmin
                             <path
                                 className="text-[#1277E1]"
                                 strokeWidth="4"
-                                strokeDasharray="92, 100"
+                                strokeDasharray={`${health}, 100`}
                                 stroke="currentColor"
                                 fill="none"
                                 d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                             />
                         </svg>
                         <div className="absolute flex flex-col items-center justify-center">
-                            <span className="text-xl font-extrabold text-[#1277E1] leading-none">92%</span>
+                            <span className="text-xl font-extrabold text-[#1277E1] leading-none">{health}%</span>
                             <span className="text-[8px] font-bold text-slate-400 mt-0.5 tracking-wider uppercase">Health</span>
                         </div>
                     </div>
 
                     <div>
                         <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1">Branch Health Score</span>
-                        <h3 className="text-base font-bold text-[#1a2b4b]">Excellent Performance</h3>
+                        <h3 className="text-base font-bold text-[#1a2b4b]">
+                            {health >= 90 ? "Excellent Performance" : health >= 75 ? "Good Performance" : "Requires Attention"}
+                        </h3>
                         <p className="text-xs font-medium text-slate-500 mt-1.5 leading-relaxed pr-2">
                             Based on server uptime, patient throughput, and staff activity logs.
                         </p>
@@ -74,17 +80,17 @@ export default function BranchDetailsPanel({ onClose, onEditClick, onChangeAdmin
                     <div className="grid grid-cols-2 gap-3 mb-3">
                         <div className="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
                             <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1">Branch ID</span>
-                            <span className="text-[13px] font-extrabold text-slate-800">BR-COL-001</span>
+                            <span className="text-[13px] font-extrabold text-slate-800">{branch?.branchCode || `BR-0${branch?.id}`}</span>
                         </div>
                         <div className="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
                             <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1">Established</span>
-                            <span className="text-[13px] font-extrabold text-slate-800">Jan 12, 2018</span>
+                            <span className="text-[13px] font-extrabold text-slate-800">{branch?.establishedDate || "Jan 12, 2018"}</span>
                         </div>
                     </div>
 
                     <div className="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
                         <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1">Legal Entity Name</span>
-                        <span className="text-[13px] font-extrabold text-slate-800">Colombo Main General Hospital Laboratory Services</span>
+                        <span className="text-[13px] font-extrabold text-slate-800">{branch?.branchName} Laboratory Services</span>
                     </div>
                 </div>
 
@@ -98,15 +104,15 @@ export default function BranchDetailsPanel({ onClose, onEditClick, onChangeAdmin
                     <div className="space-y-4 px-1">
                         <div className="flex items-start gap-4">
                             <span className="material-icons text-slate-400 text-[18px] mt-0.5">location_on</span>
-                            <span className="text-[13.5px] font-medium text-slate-600 leading-snug">No. 420, Bauddhaloka Mawatha, Colombo 07, Sri Lanka</span>
+                            <span className="text-[13.5px] font-medium text-slate-600 leading-snug">{branch?.address}</span>
                         </div>
                         <div className="flex items-center gap-4">
                             <span className="material-icons text-slate-400 text-[18px]">phone</span>
-                            <span className="text-[13.5px] font-medium text-slate-600">+94 11 2345 678</span>
+                            <span className="text-[13.5px] font-medium text-slate-600">{branch?.phone}</span>
                         </div>
                         <div className="flex items-center gap-4">
                             <span className="material-icons text-slate-400 text-[18px]">email</span>
-                            <span className="text-[13.5px] font-medium text-slate-600">colombo.main@laborp.com</span>
+                            <span className="text-[13.5px] font-medium text-slate-600">{branch?.email}</span>
                         </div>
                     </div>
                 </div>
@@ -124,8 +130,8 @@ export default function BranchDetailsPanel({ onClose, onEditClick, onChangeAdmin
                                 <span className="material-icons text-orange-400 text-sm">person</span>
                             </div>
                             <div className="flex flex-col">
-                                <span className="text-[13px] font-extrabold text-slate-800">Arjuna Kariyawasam</span>
-                                <span className="text-[11px] font-medium text-slate-500">arjuna.k@durdans.com</span>
+                                <span className="text-[13px] font-extrabold text-slate-800">{branch?.adminUsername || "Arjuna Kariyawasam"}</span>
+                                <span className="text-[11px] font-medium text-slate-500">{branch?.email || "arjuna.k@durdans.com"}</span>
                             </div>
                         </div>
                         <button onClick={onChangeAdminClick} className="text-blue-600 text-xs font-bold hover:underline">Change</button>

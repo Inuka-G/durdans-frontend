@@ -1,36 +1,62 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 import BranchDetailsPanel from "@/components/admin/BranchDetailsPanel";
 import BranchCreateModal from "@/components/admin/BranchCreateModal";
 import BranchEditModal from "@/components/admin/BranchEditModal";
 import AssignAdminModal from "@/components/admin/AssignAdminModal";
-
-// Mock Data for the list
-const mockBranches = [
-    { id: "BR-COL-001", name: "Colombo Main Branch", location: "Colombo 07", status: "Active" },
-    { id: "BR-KAN-002", name: "Kandy Regional Center", location: "Kandy", status: "Active" },
-    { id: "BR-GAL-003", name: "Galle Southern Hub", location: "Galle", status: "Active" },
-];
+import { getSuperadminBranches, createSuperadminBranch, Branch } from "@/lib/api";
 
 export default function BranchManagementPage() {
-    const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
+    const [branches, setBranches] = useState<Branch[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [selectedBranch, setSelectedBranch] = useState<string | number | null>(null);
+    const [selectedBranchForModal, setSelectedBranchForModal] = useState<Branch | null>(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isAssignAdminModalOpen, setIsAssignAdminModalOpen] = useState(false);
 
-    const activeBranchData = mockBranches.find(b => b.id === selectedBranch);
+    const fetchBranches = async () => {
+        setLoading(true);
+        try {
+            const data = await getSuperadminBranches();
+            setBranches(data);
+        } catch (error) {
+            console.error("Failed to fetch branches", error);
+            toast.error("Failed to load branches from the server.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchBranches();
+    }, []);
+
+    const handleCreateBranch = async (branchData: Partial<Branch>) => {
+        try {
+            await createSuperadminBranch(branchData);
+            toast.success("Branch created successfully!");
+            await fetchBranches();
+        } catch (error) {
+            console.error("Failed to create branch", error);
+            toast.error("Failed to create new branch.");
+            throw error;
+        }
+    };
+
+    const activeBranchData = branches.find(b => String(b.id) === String(selectedBranch));
 
     return (
         <div className="max-w-[1400px] mx-auto w-full font-sans text-slate-900 min-h-[calc(100vh-136px)] pt-2 pb-10 flex flex-col relative">
 
             <div className="mb-8">
-
                 <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Branch Management</h1>
                 <p className="text-sm font-medium text-slate-500 mt-1 pb-4">Manage hospital branches, view health scores, and configure settings.</p>
             </div>
 
-            {/* Dummy List to trigger panel */}
+            {/* List to trigger panel */}
             <div className="bg-white border text-sm border-slate-200 shadow-sm rounded-2xl flex-1 flex flex-col overflow-hidden">
                 <div className="p-5 border-b border-slate-100 flex justify-between items-center">
                     <h2 className="font-bold text-slate-800">Active Branches</h2>
@@ -54,32 +80,58 @@ export default function BranchManagementPage() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {mockBranches.map((branch) => (
-                                <tr key={branch.id} className="hover:bg-slate-50/50 transition-colors group">
-                                    <td className="py-4 px-6">
-                                        <span className="text-[13px] font-extrabold text-slate-800">{branch.id}</span>
-                                    </td>
-                                    <td className="py-4 px-6">
-                                        <span className="text-[14px] font-bold text-slate-900">{branch.name}</span>
-                                    </td>
-                                    <td className="py-4 px-6">
-                                        <span className="text-[13px] font-medium text-slate-500">{branch.location}</span>
-                                    </td>
-                                    <td className="py-4 px-6 text-center">
-                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-600">
-                                            {branch.status}
-                                        </span>
-                                    </td>
-                                    <td className="py-4 px-6 text-right">
-                                        <button
-                                            onClick={() => setSelectedBranch(branch.id)}
-                                            className="text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                                        >
-                                            View Details
-                                        </button>
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={5} className="py-12 text-center">
+                                        <span className="material-icons animate-spin text-blue-600 text-3xl">sync</span>
                                     </td>
                                 </tr>
-                            ))}
+                            ) : branches.length > 0 ? (
+                                branches.map((branch) => (
+                                    <tr key={branch.id} className="hover:bg-slate-50/50 transition-colors group">
+                                        <td className="py-4 px-6">
+                                            <span className="text-[13px] font-extrabold text-slate-800">{branch.branchCode || `BR-0${branch.id}`}</span>
+                                        </td>
+                                        <td className="py-4 px-6">
+                                            <span className="text-[14px] font-bold text-slate-900">{branch.branchName}</span>
+                                        </td>
+                                        <td className="py-4 px-6">
+                                            <span className="text-[13px] font-medium text-slate-500">{branch.address}</span>
+                                        </td>
+                                        <td className="py-4 px-6 text-center">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-600">
+                                                {branch.status || "Active"}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-6 text-right">
+                                            <div className="flex items-center justify-end gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedBranchForModal(branch);
+                                                        setIsEditModalOpen(true);
+                                                    }}
+                                                    className="text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 p-1.5 rounded-lg transition-colors flex items-center justify-center"
+                                                    title="Edit Branch"
+                                                >
+                                                    <span className="material-icons text-[16px]">edit</span>
+                                                </button>
+                                                <button
+                                                    onClick={() => setSelectedBranch(branch.id)}
+                                                    className="text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                                                >
+                                                    View Details
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan={5} className="py-8 text-center text-slate-500 font-medium text-[13px]">
+                                        No branches found.
+                                    </td>
+                                </tr>
+                            )}
                         </tbody>
                     </table>
                 </div>
@@ -97,9 +149,16 @@ export default function BranchManagementPage() {
             <div className={`fixed top-0 right-0 h-screen w-full max-w-[440px] bg-white shadow-2xl border-l border-slate-200 z-50 transform transition-transform duration-300 ease-in-out ${selectedBranch ? 'translate-x-0' : 'translate-x-full'}`}>
                 {selectedBranch && (
                     <BranchDetailsPanel
+                        branch={activeBranchData}
                         onClose={() => setSelectedBranch(null)}
-                        onEditClick={() => setIsEditModalOpen(true)}
-                        onChangeAdminClick={() => setIsAssignAdminModalOpen(true)}
+                        onEditClick={() => {
+                            setSelectedBranchForModal(activeBranchData || null);
+                            setIsEditModalOpen(true);
+                        }}
+                        onChangeAdminClick={() => {
+                            setSelectedBranchForModal(activeBranchData || null);
+                            setIsAssignAdminModalOpen(true);
+                        }}
                     />
                 )}
             </div>
@@ -108,20 +167,27 @@ export default function BranchManagementPage() {
             <BranchCreateModal
                 isOpen={isCreateModalOpen}
                 onClose={() => setIsCreateModalOpen(false)}
+                onSave={handleCreateBranch}
             />
 
             {/* Edit Branch Modal */}
             <BranchEditModal
                 isOpen={isEditModalOpen}
-                onClose={() => setIsEditModalOpen(false)}
-                branchData={activeBranchData}
+                onClose={() => {
+                    setIsEditModalOpen(false);
+                    setSelectedBranchForModal(null);
+                }}
+                branchData={selectedBranchForModal}
             />
 
             {/* Assign Admin Modal */}
             <AssignAdminModal
                 isOpen={isAssignAdminModalOpen}
-                onClose={() => setIsAssignAdminModalOpen(false)}
-                branchName={activeBranchData?.name}
+                onClose={() => {
+                    setIsAssignAdminModalOpen(false);
+                    setSelectedBranchForModal(null);
+                }}
+                branchName={activeBranchData?.branchName || selectedBranchForModal?.branchName}
             />
 
         </div>

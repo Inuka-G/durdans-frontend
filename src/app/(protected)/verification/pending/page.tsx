@@ -1,643 +1,240 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import { PRIORITY_COLORS, QC_STATUS_CONFIG, formatStatusLabel } from '@/constants/sample-lifecycle';
-import { getPendingVerificationResults, type TestResultSummary } from '@/lib/api';
-import { formatDisplayId } from '@/lib/format-id';
+import React, { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { mockPendingSamples, QC_STATUS_CONFIG, FLAG_COLORS } from '@/constants/sample-lifecycle';
 
 const PAGE_SIZE = 10;
 
-/** Any non-normal analyte flag needs supervisor attention. */
-const hasCriticalTriage = (result: TestResultSummary) => {
-    if (result.hasCriticalFinding === true) {
-        return true;
-    }
-    const flag = result.flag?.toUpperCase();
-    return Boolean(flag && flag !== 'NORMAL');
-};
-
-const RESULT_FLAG_CONFIG: Record<string, { label: string; className: string }> = {
-    NORMAL: { label: 'NORMAL', className: 'bg-slate-100 text-slate-600' },
-    LOW: { label: 'LOW', className: 'bg-amber-100 text-amber-700' },
-    HIGH: { label: 'HIGH', className: 'bg-amber-100 text-amber-700' },
-    CRITICAL_LOW: { label: 'CRITICAL LOW', className: 'bg-red-100 text-red-700' },
-    CRITICAL_HIGH: { label: 'CRITICAL HIGH', className: 'bg-red-100 text-red-700' }
-};
-
-const getResultFlagBadge = (flag?: string | null, hasCriticalFinding?: boolean | null) => {
-    if (hasCriticalFinding && (!flag || flag.toUpperCase() === 'NORMAL')) {
-        return RESULT_FLAG_CONFIG.CRITICAL_HIGH;
-    }
-
-    if (!flag) {
-        return { label: '-', className: 'bg-slate-100 text-slate-600' };
-    }
-
-    return RESULT_FLAG_CONFIG[flag.toUpperCase()] ?? {
-        label: formatStatusLabel(flag),
-        className: 'bg-slate-100 text-slate-600'
-    };
-};
-
-const formatTimestamp = (value?: string | null) => {
-    if (!value) {
-        return '—';
-    }
-
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
-        return value;
-    }
-
-    return parsed.toLocaleString('en-LK', {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-    });
-};
-
-const getVerificationLabel = (status?: string | null) => {
-    if (status === 'RETURNED_FOR_RECHECK') {
-        return 'Returned to Supervisor';
-    }
-
-    return 'Pending Verification';
-};
-
-const getStatusBadgeClassName = (status?: string | null) => {
-    if (status === 'RETURNED_FOR_RECHECK') {
-        return 'bg-orange-100 text-orange-700';
-    }
-
-    return 'bg-sky-100 text-sky-700';
-};
-
-const getQcStatusConfig = (qcStatus?: string | null) => {
-    if (!qcStatus) {
-        return { label: '?', className: 'bg-slate-100 text-slate-700' };
-    }
-
-    const normalizedStatus = qcStatus.toUpperCase();
-
-    if (normalizedStatus in QC_STATUS_CONFIG) {
-        const config = QC_STATUS_CONFIG[normalizedStatus as keyof typeof QC_STATUS_CONFIG];
-        return { label: config.label, className: config.className };
-    }
-
-    return { label: qcStatus, className: 'bg-slate-100 text-slate-700' };
-};
-
-const getSpecimenPriorityBadge = (priorityLevel?: string | null) => {
-    if (!priorityLevel) {
-        return { label: '—', className: 'bg-slate-100 text-slate-600' };
-    }
-
-    const key = priorityLevel.toUpperCase() as keyof typeof PRIORITY_COLORS;
-
-    return {
-        label: formatStatusLabel(priorityLevel),
-        className: PRIORITY_COLORS[key] ?? 'bg-slate-100 text-slate-600'
-    };
-};
-
 export default function PendingVerificationPage() {
     const router = useRouter();
-    const pathname = usePathname();
-    const [results, setResults] = useState<TestResultSummary[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
-    const [statusFilter, setStatusFilter] = useState('ALL');
+    const [statusFilter, setStatusFilter] = useState('All');
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [expandedReason, setExpandedReason] = useState<string | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
-    const [totalElements, setTotalElements] = useState(0);
-    const [totalPages, setTotalPages] = useState(1);
-    const [isLastPage, setIsLastPage] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [expandedReason, setExpandedReason] = useState<string | null>(null);
 
-    const loadPendingResults = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-
-            const response = await getPendingVerificationResults(currentPage - 1, PAGE_SIZE);
-
-            setResults(response.content || []);
-            setTotalElements(response.totalElements ?? 0);
-            setTotalPages(Math.max(response.totalPages ?? 1, 1));
-            setIsLastPage(response.last ?? true);
-            setSelectedIds([]);
-            setExpandedReason(null);
-        } catch (loadError) {
-            console.error('Failed to load pending verification results', loadError);
-            setError('Failed to load pending verification results. Please try again.');
-            setResults([]);
-            setTotalElements(0);
-            setTotalPages(1);
-            setIsLastPage(true);
-            setSelectedIds([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [currentPage]);
-
-    useEffect(() => {
-        void loadPendingResults();
-    }, [loadPendingResults, pathname]);
-
-    const filteredResults = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
-
-        return results.filter((result) => {
-            const displayResultId = formatDisplayId(result.resultId, 'RES').toLowerCase();
-            const matchesSearch =
-                query.length === 0 ||
-                result.resultId.toLowerCase().includes(query) ||
-                displayResultId.includes(query) ||
-                (result.patientName ?? '').toLowerCase().includes(query) ||
-                (result.mltName ?? result.technicianName ?? '').toLowerCase().includes(query) ||
-                (result.priorityLevel ?? '').toLowerCase().includes(query) ||
-                (result.flag ?? '').toLowerCase().includes(query);
-
-            const matchesStatus =
-                statusFilter === 'ALL' ||
-                (statusFilter === 'PENDING' && result.status === 'ENTERED') ||
-                (statusFilter === 'RETURNED_TO_SUPERVISOR' &&
-                    result.status === 'RETURNED_FOR_RECHECK') ||
-                (statusFilter === 'CRITICAL' && hasCriticalTriage(result));
-
+    const filtered = useMemo(() => {
+        const q = searchQuery.toLowerCase();
+        return mockPendingSamples.filter((s) => {
+            const matchesSearch = s.sampleId.toLowerCase().includes(q) || s.patientName.toLowerCase().includes(q) || s.testType.toLowerCase().includes(q) || s.mltName.toLowerCase().includes(q);
+            const matchesStatus = statusFilter === 'All' || (statusFilter === 'RETURNED' && s.verificationStatus === 'RETURNED') || (statusFilter === 'PENDING' && s.verificationStatus !== 'RETURNED');
             return matchesSearch && matchesStatus;
         });
-    }, [results, searchQuery, statusFilter]);
+    }, [searchQuery, statusFilter]);
 
-    const totalPending = results.filter((result) => result.status === 'ENTERED').length;
-    const returnedToSupervisorCount = results.filter(
-        (result) => result.status === 'RETURNED_FOR_RECHECK'
-    ).length;
-    const criticalPending = results.filter((result) => hasCriticalTriage(result)).length;
-    const isFiltering = searchQuery.trim().length > 0 || statusFilter !== 'ALL';
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-    const allVisibleSelected =
-        filteredResults.length > 0 && filteredResults.every((result) => selectedIds.includes(result.resultId));
+    const totalPending = mockPendingSamples.filter((s) => s.verificationStatus !== 'RETURNED').length;
+    const returnedCount = mockPendingSamples.filter((s) => s.verificationStatus === 'RETURNED').length;
+    const criticalPending = mockPendingSamples.filter((s) => s.urgency === 'STAT').length;
 
-    const handleToggleSelectAll = () => {
-        if (allVisibleSelected) {
-            setSelectedIds([]);
-            return;
+    const allSelected = paginated.length > 0 && paginated.every((s) => selectedIds.includes(s.id));
+
+    const toggleAll = () => {
+        if (allSelected) {
+            setSelectedIds((prev) => prev.filter((id) => !paginated.find((s) => s.id === id)));
+        } else {
+            setSelectedIds((prev) => [...prev, ...paginated.map((s) => s.id).filter((id) => !prev.includes(id))]);
         }
-
-        setSelectedIds(filteredResults.map((result) => result.resultId));
     };
 
-    const handleToggleSelectOne = (resultId: string) => {
-        setSelectedIds((previous) =>
-            previous.includes(resultId)
-                ? previous.filter((id) => id !== resultId)
-                : [...previous, resultId]
-        );
+    const toggleOne = (id: string) => {
+        setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
     };
 
-    const handleReview = (resultId: string) => {
-        router.push(`/verification/review/${resultId}`);
+    const handleReview = (sampleId: string) => {
+        router.push(`/verification/review`);
+    };
+
+    const handleBulkApprove = () => {
+        alert(`Approving ${selectedIds.length} selected samples`);
+        setSelectedIds([]);
     };
 
     return (
-        <div className="min-h-screen bg-slate-50">
-            <div className="mx-auto max-w-7xl px-6 py-8">
-                <div className="mb-8">
-                    <div>
-                        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-sky-700">
-                            Technical Verification
-                        </p>
-                        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-                            Verification Dashboard
-                        </h1>
-                    </div>
+        <div>
+            <div className="flex items-center justify-between mb-6">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-800">Pending Verification</h1>
+                    <p className="text-sm text-slate-500 mt-1">Review and approve laboratory test results for clinical release.</p>
                 </div>
+                <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors text-sm font-semibold">
+                    <span className="material-icons text-sm">download</span>Export List
+                </button>
+            </div>
 
-                <div className="mb-8 grid gap-4 md:grid-cols-3">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <p className="text-sm font-medium text-slate-500">Pending Verification</p>
-                                <p className="mt-3 text-3xl font-bold text-slate-900">{totalPending}</p>
-                            </div>
-                            <DashboardCardIcon tone="sky">
-                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
-                                    <path d="M9 3h6" strokeLinecap="round" />
-                                    <path d="M12 8v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
-                                    <circle cx="12" cy="13" r="8" />
-                                </svg>
-                            </DashboardCardIcon>
+            {/* Stat Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-center justify-between mb-2">
+                        <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
+                            <span className="material-icons text-blue-600">biotech</span>
                         </div>
                     </div>
-
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <p className="text-sm font-medium text-slate-500">Returned to Supervisor</p>
-                                <p className="mt-3 text-3xl font-bold text-slate-900">{returnedToSupervisorCount}</p>
-                            </div>
-                            <DashboardCardIcon tone="amber">
-                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
-                                    <path d="M10 8 6 12l4 4" strokeLinecap="round" strokeLinejoin="round" />
-                                    <path d="M6 12h8a4 4 0 1 1 0 8h-1" strokeLinecap="round" strokeLinejoin="round" />
-                                    <path d="M14 4a4 4 0 0 1 4 4v1" strokeLinecap="round" />
-                                </svg>
-                            </DashboardCardIcon>
-                        </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <p className="text-sm font-medium text-slate-500">Critical Cases</p>
-                                <p className="mt-3 text-3xl font-bold text-slate-900">{criticalPending}</p>
-                            </div>
-                            <DashboardCardIcon tone="rose">
-                                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8">
-                                    <path d="M12 4 4 18h16L12 4Z" strokeLinecap="round" strokeLinejoin="round" />
-                                    <path d="M12 9v4" strokeLinecap="round" />
-                                    <circle cx="12" cy="16" r=".8" fill="currentColor" stroke="none" />
-                                </svg>
-                            </DashboardCardIcon>
-                        </div>
-                    </div>
+                    <p className="text-2xl font-bold text-slate-800">{totalPending}</p>
+                    <p className="text-xs text-slate-500">Total Pending Samples</p>
                 </div>
-
-                <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex flex-wrap gap-2">
-                        {[
-                            { key: 'ALL', label: 'All', count: results.length },
-                            { key: 'PENDING', label: 'Pending', count: totalPending },
-                            {
-                                key: 'RETURNED_TO_SUPERVISOR',
-                                label: 'Returned to Supervisor',
-                                count: returnedToSupervisorCount
-                            },
-                            {
-                                key: 'CRITICAL',
-                                label: 'Critical Cases',
-                                count: criticalPending
-                            }
-                        ].map((filter) => {
-                            const isActive = statusFilter === filter.key;
-
-                            return (
-                                <button
-                                    key={filter.key}
-                                    type="button"
-                                    onClick={() => {
-                                        setStatusFilter(filter.key);
-                                        setSelectedIds([]);
-                                    }}
-                                    className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                                        isActive
-                                            ? 'bg-sky-600 text-white shadow-sm'
-                                            : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
-                                    }`}
-                                >
-                                    {filter.label}
-                                    <span
-                                        className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
-                                            isActive ? 'bg-white/20 text-white' : 'bg-white text-sky-700'
-                                        }`}
-                                    >
-                                        {filter.count}
-                                    </span>
-                                </button>
-                            );
-                        })}
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-center justify-between mb-2">
+                        <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
+                            <span className="material-icons text-red-600">warning</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-lg">Urgent</span>
                     </div>
-
-                    <div className="w-full max-w-md">
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(event) => setSearchQuery(event.target.value)}
-                            placeholder="Search by result ID, patient, technician, or priority"
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white"
-                        />
-                    </div>
+                    <p className="text-2xl font-bold text-slate-800">{criticalPending}</p>
+                    <p className="text-xs text-slate-500">Critical Pending</p>
                 </div>
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-center justify-between mb-2">
+                        <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center">
+                            <span className="material-icons text-orange-600">assignment_return</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-lg">Need re-verification</span>
+                    </div>
+                    <p className="text-2xl font-bold text-slate-800">{returnedCount}</p>
+                    <p className="text-xs text-slate-500">Returned Cases</p>
+                </div>
+            </div>
 
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-200">
-                            <thead className="bg-slate-50">
-                                <tr>
-                                    <th className="px-4 py-3 text-left">
-                                        <input
-                                            type="checkbox"
-                                            checked={allVisibleSelected}
-                                            onChange={handleToggleSelectAll}
-                                            disabled={filteredResults.length === 0}
-                                            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
-                                        />
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Result ID
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Patient
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Test Type
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        MLT Name
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        QC Status
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Result Flag
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Priority Level
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Status
-                                    </th>
-                                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-
-                            <tbody className="divide-y divide-slate-100 bg-white">
-                                {loading ? (
-                                    <tr>
-                                        <td colSpan={10} className="px-6 py-14 text-center">
-                                            <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-                                                <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-slate-800" />
-                                                <p className="text-sm font-medium text-slate-700">
-                                                    Loading pending verification results...
-                                                </p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : error ? (
-                                    <tr>
-                                        <td colSpan={10} className="px-6 py-14 text-center">
-                                            <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
-                                                <p className="text-base font-semibold text-slate-900">{error}</p>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        void loadPendingResults();
-                                                    }}
-                                                    className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-700"
-                                                >
-                                                    Retry
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : filteredResults.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={10} className="px-6 py-14 text-center">
-                                            <div className="mx-auto max-w-md">
-                                                <p className="text-base font-semibold text-slate-900">
-                                                    {isFiltering
-                                                        ? 'No cases match the current search or filter'
-                                                        : 'No cases are currently waiting for supervisor review'}
-                                                </p>
-                                                <p className="mt-2 text-sm text-slate-500">
-                                                    {isFiltering
-                                                        ? 'Try changing the search term or filter to see more results.'
-                                                        : 'Newly entered, returned, or critical cases will appear here automatically.'}
-                                                </p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filteredResults.map((result) => {
-                                        const isReturned = result.status === 'RETURNED_FOR_RECHECK';
-                                        const isExpanded = expandedReason === result.resultId;
-                                        const hasCritical = hasCriticalTriage(result);
-
-                                        return (
-                                            <React.Fragment key={result.resultId}>
-                                                <tr
-                                                    className={`cursor-pointer transition hover:bg-slate-50 ${hasCritical ? 'bg-red-50/40' : ''}`}
-                                                    onClick={(event) => {
-                                                        const target = event.target as HTMLElement;
-                                                        if (target.closest('button, a, input, label')) {
-                                                            return;
-                                                        }
-                                                        handleReview(result.resultId);
-                                                    }}
-                                                >
-                                                    <td className="px-4 py-4 align-top">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={selectedIds.includes(result.resultId)}
-                                                            onChange={() => handleToggleSelectOne(result.resultId)}
-                                                            className="mt-1 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
-                                                        />
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleReview(result.resultId)}
-                                                            className="text-left text-sm font-semibold text-slate-900 transition hover:text-sky-700"
-                                                            title={result.resultId}
-                                                        >
-                                                            {formatDisplayId(result.resultId, 'RES')}
-                                                        </button>
-                                                        <p className="mt-1 text-xs text-slate-500">
-                                                            Updated {formatTimestamp(result.updatedAt)}
-                                                        </p>
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        <p className="text-sm font-semibold text-slate-900">
-                                                            {result.patientName || 'Unknown patient'}
-                                                        </p>
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        <p className="text-sm font-medium text-slate-700">
-                                                            {result.testType || '-'}
-                                                        </p>
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        <p className="text-sm text-slate-700">
-                                                            {result.mltName || result.technicianName || '-'}
-                                                        </p>
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        {(() => {
-                                                            const qcStatus = getQcStatusConfig(result.qcStatus);
-                                                            return (
-                                                                <span
-                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${qcStatus.className}`}
-                                                                >
-                                                                    {qcStatus.label}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        {(() => {
-                                                            const flag = getResultFlagBadge(
-                                                                result.flag,
-                                                                result.hasCriticalFinding
-                                                            );
-                                                            return (
-                                                                <span
-                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${flag.className}`}
-                                                                >
-                                                                    {flag.label}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        {(() => {
-                                                            const priority = getSpecimenPriorityBadge(result.priorityLevel);
-                                                            return (
-                                                                <span
-                                                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${priority.className}`}
-                                                                >
-                                                                    {priority.label}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top">
-                                                        <span
-                                                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusBadgeClassName(result.status)}`}
-                                                        >
-                                                            {getVerificationLabel(result.status)}
-                                                        </span>
-                                                    </td>
-
-                                                    <td className="px-4 py-4 align-top text-right">
-                                                        <div className="flex justify-end gap-2">
-                                                            {isReturned && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        setExpandedReason((previous) =>
-                                                                            previous === result.resultId
-                                                                                ? null
-                                                                                : result.resultId
-                                                                        )
-                                                                    }
-                                                                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                                                                >
-                                                                    {isExpanded ? 'Hide Info' : 'View Info'}
-                                                                </button>
-                                                            )}
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleReview(result.resultId)}
-                                                                className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700"
-                                                            >
-                                                                Review
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-
-                                                {isReturned && isExpanded && (
-                                                    <tr className="bg-amber-50/60">
-                                                        <td colSpan={10} className="px-6 py-4">
-                                                            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                                                                <p className="text-sm font-semibold text-amber-900">
-                                                                    {getVerificationLabel(result.status)}
-                                                                </p>
-                                                                {result.pathologistName && (
-                                                                    <p className="mt-1 text-xs font-medium text-amber-700">
-                                                                        Returned by: {result.pathologistName}
-                                                                    </p>
-                                                                )}
-                                                                <p className="mt-1 text-sm text-amber-800">
-                                                                    {result.returnReason || 'No return reason provided.'}
-                                                                </p>
-                                                                <p className="mt-2 text-xs text-amber-700">
-                                                                    Last updated: {formatTimestamp(result.updatedAt)}
-                                                                </p>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </React.Fragment>
-                                        );
-                                    })
+            {/* Table Card */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60">
+                {/* Toolbar */}
+                <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div className="flex items-center gap-2">
+                        {['All', 'PENDING', 'RETURNED'].map((status) => (
+                            <button
+                                key={status}
+                                onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
+                                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${statusFilter === status ? 'bg-primary text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                            >
+                                {status.charAt(0).toUpperCase() + status.slice(1).toLowerCase()}
+                                {status === 'RETURNED' && returnedCount > 0 && (
+                                    <span className={`ml-2 px-2 py-0.5 rounded-full text-xs ${statusFilter === status ? 'bg-white/20 text-white' : 'bg-red-100 text-red-600'}`}>{returnedCount}</span>
                                 )}
-                            </tbody>
-                        </table>
+                            </button>
+                        ))}
                     </div>
-
-                    <div className="flex flex-col gap-3 border-t border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-slate-500">
-                            Showing {totalElements === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to{' '}
-                            {Math.min(currentPage * PAGE_SIZE, totalElements)} of {totalElements} results
-                        </p>
-
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage((previous) => Math.max(previous - 1, 1))}
-                                disabled={currentPage === 1 || loading}
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Previous
-                            </button>
-                            <span className="px-2 text-sm font-medium text-slate-600">
-                                Page {currentPage} of {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setCurrentPage((previous) =>
-                                        previous < totalPages ? previous + 1 : previous
-                                    )
-                                }
-                                disabled={loading || currentPage >= totalPages || isLastPage}
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Next
-                            </button>
+                    <div className="flex gap-3">
+                        <div className="relative">
+                            <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
+                            <input type="text" placeholder="Search Sample ID..." className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
                         </div>
+                        {selectedIds.length > 0 && (
+                            <button onClick={handleBulkApprove} className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors flex items-center gap-2">
+                                <span className="material-icons text-sm">checklist</span>Bulk Approve ({selectedIds.length})
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Table */}
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50">
+                                <th className="px-5 py-3 border-b border-slate-100 w-12">
+                                    <input type="checkbox" checked={allSelected} onChange={toggleAll} className="w-4 h-4 rounded text-primary focus:ring-primary border-slate-300" />
+                                </th>
+                                <th className="px-4 py-3 border-b border-slate-100">Sample ID</th>
+                                <th className="px-4 py-3 border-b border-slate-100">Patient</th>
+                                <th className="px-4 py-3 border-b border-slate-100">Test Type</th>
+                                <th className="px-4 py-3 border-b border-slate-100">MLT Name</th>
+                                <th className="px-4 py-3 border-b border-slate-100">QC Status</th>
+                                <th className="px-4 py-3 border-b border-slate-100">Flag</th>
+                                <th className="px-4 py-3 border-b border-slate-100">Status</th>
+                                <th className="px-4 py-3 border-b border-slate-100 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {paginated.length === 0 ? (
+                                <tr><td colSpan={9} className="text-center py-12 text-slate-400">No samples found.</td></tr>
+                            ) : paginated.map((sample) => {
+                                const isSelected = selectedIds.includes(sample.id);
+                                const isReturned = sample.verificationStatus === 'RETURNED';
+                                return (
+                                    <React.Fragment key={sample.id}>
+                                        <tr className={`border-b border-slate-50 last:border-0 transition-colors ${isReturned ? 'bg-orange-50/30' : isSelected ? 'bg-blue-50/30' : 'hover:bg-slate-50/50'}`}>
+                                            <td className="px-5 py-3">
+                                                <input type="checkbox" checked={isSelected} onChange={() => toggleOne(sample.id)} className="w-4 h-4 rounded text-primary focus:ring-primary border-slate-300" />
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <div className="flex items-center gap-2">
+                                                    {sample.urgency === 'STAT' && <span className="w-2 h-2 rounded-full bg-red-500"></span>}
+                                                    <span className="font-mono font-semibold text-slate-700">{sample.sampleId}</span>
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <p className="font-semibold text-slate-800">{sample.patientName}</p>
+                                                <p className="text-xs text-slate-400">{sample.patientId}</p>
+                                            </td>
+                                            <td className="px-4 py-3 text-slate-600">{sample.testType}</td>
+                                            <td className="px-4 py-3 text-slate-600">{sample.mltName}</td>
+                                            <td className="px-4 py-3">
+                                                <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${QC_STATUS_CONFIG[sample.qcStatus as keyof typeof QC_STATUS_CONFIG]?.className || 'bg-slate-100 text-slate-600'}`}>
+                                                    {sample.qcStatus}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${FLAG_COLORS[sample.flag] || 'bg-slate-100 text-slate-600'}`}>
+                                                    {sample.flag}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {isReturned ? (
+                                                    <button onClick={() => setExpandedReason(expandedReason === sample.id ? null : sample.id)} className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors">
+                                                        <span className="material-icons text-[14px]">refresh</span>RETURNED
+                                                    </button>
+                                                ) : (
+                                                    <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-600">PENDING</span>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3 text-right">
+                                                <button onClick={() => handleReview(sample.sampleId)} className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-colors text-white ${isReturned ? 'bg-orange-600 hover:bg-orange-700' : 'bg-primary hover:bg-primary/90'}`}>
+                                                    {isReturned ? 'Re-verify' : 'Review'}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        {expandedReason === sample.id && isReturned && (
+                                            <tr key={`${sample.id}-reason`} className="bg-orange-50/50 border-b border-orange-100/50">
+                                                <td colSpan={9} className="px-14 py-4">
+                                                    <div className="flex gap-3 items-start">
+                                                        <span className="material-icons text-orange-600 text-[16px] mt-0.5">refresh</span>
+                                                        <div>
+                                                            <div className="flex items-center gap-2 mb-1">
+                                                                <span className="text-xs font-bold text-orange-800">Returned by {sample.returnedBy}</span>
+                                                                <span className="text-xs text-orange-600/70">{sample.returnedAt}</span>
+                                                            </div>
+                                                            <p className="text-sm text-orange-900 italic">"{sample.returnReason}"</p>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </React.Fragment>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Pagination */}
+                <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 text-sm text-slate-500 bg-slate-50/50">
+                    <p>Showing {filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length} samples</p>
+                    <div className="flex items-center gap-2">
+                        <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="p-1 border border-slate-200 rounded-md hover:bg-white disabled:opacity-40 transition-colors">
+                            <span className="material-icons text-lg">chevron_left</span>
+                        </button>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                            <button key={page} onClick={() => setCurrentPage(page)} className={`w-7 h-7 rounded-md text-sm font-bold transition-colors ${currentPage === page ? 'bg-primary text-white' : 'border border-slate-200 hover:bg-white text-slate-600'}`}>{page}</button>
+                        ))}
+                        <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(p => p + 1)} className="p-1 border border-slate-200 rounded-md hover:bg-white disabled:opacity-40 transition-colors">
+                            <span className="material-icons text-lg">chevron_right</span>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
     );
 }
-
-const DashboardCardIcon = ({
-    tone,
-    children
-}: {
-    tone: 'sky' | 'amber' | 'rose';
-    children: React.ReactNode;
-}) => {
-    const toneClasses = {
-        sky: 'bg-sky-100 text-sky-700',
-        amber: 'bg-amber-100 text-amber-700',
-        rose: 'bg-rose-100 text-rose-700'
-    };
-
-    return (
-        <span
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${toneClasses[tone]}`}
-        >
-            {children}
-        </span>
-    );
-};

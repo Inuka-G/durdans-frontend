@@ -7,7 +7,6 @@ export type Priority = 'URGENT' | 'NORMAL' | 'STAT';
 export type SampleStatus =
     | 'PENDING_COLLECTION'
     | 'COLLECTED'
-    | 'RECOLLECTION_REQUIRED'
     | 'IN_TRANSIT'
     | 'RECEIVED_AT_LAB'
     | 'QUALITY_CHECK'
@@ -86,13 +85,10 @@ export interface CollectionHistoryEntry {
     pid: string;
     testCodes: string[];
     priority: Priority;
-    status: 'COLLECTED' | 'REJECTED' | 'RECOLLECTION_REQUIRED' | 'IN_TRANSIT';
+    status: 'COLLECTED' | 'REJECTED' | 'IN_TRANSIT';
     collectedAt: string;
     collectedBy: string;
     waitTime: number;
-    rejectionNotes?: string;
-    tubeType?: string;
-    printCount?: number;
 }
 
 export interface LabelItem {
@@ -182,7 +178,7 @@ export type QCStatus = "PASS" | "FAIL" | "PENDING";
 export type VerificationStatus = "PENDING" | "RETURNED";
 export type FlagLevel = "NORMAL" | "HIGH" | "LOW" | "CRITICAL";
 export type UrgencyLevel = "ROUTINE" | "STAT";
-export type DeliveryMethod = "EMAIL" | "SMS" | "WHATSAPP" | "POST" | "PRINT" | "PORTAL";
+export type DeliveryMethod = "EMAIL" | "SMS" | "PRINT" | "PORTAL";
 export type DeliveryStatus = "PENDING" | "DELIVERED" | "FAILED";
 export type ReportStatus = "PENDING" | "DELIVERED" | "FAILED" | "PARTIAL";
 

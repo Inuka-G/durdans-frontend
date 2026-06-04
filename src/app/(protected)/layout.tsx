@@ -19,6 +19,7 @@ import SuperAdminNavbar from "@/components/layout/SuperAdminNavbar";
 import AdministrationSidebar from "@/components/layout/AdministrationSidebar";
 import AdministrationNavbar from "@/components/layout/AdministrationNavbar";
 import BranchNavbar from "@/components/layout/BranchNavbar";
+import PatientSidebar from "@/components/layout/PatientSidebar";
 
 function SidebarForRoute({ pathname }: { pathname: string }) {
     if (pathname.startsWith("/orders-billing")) return <OrdersBillingSidebar />;
@@ -31,6 +32,7 @@ function SidebarForRoute({ pathname }: { pathname: string }) {
     if (pathname.startsWith("/branch")) return <BranchSidebar />;
     if (pathname.startsWith("/superadmin/roles") || pathname.includes("/admin/")) return <AdministrationSidebar />;
     if (pathname.startsWith("/superadmin")) return <SuperBranchSidebar />;
+    if (pathname.startsWith("/patient") && !pathname.startsWith("/patients")) return <PatientSidebar />;
     return <Sidebar />;
 }
 

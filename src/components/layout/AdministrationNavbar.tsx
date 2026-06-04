@@ -28,6 +28,12 @@ export default function AdministrationNavbar() {
                         <div className="absolute top-2 right-2 w-2 h-2 bg-emerald-500 rounded-full border-2 border-white"></div>
                     </div>
 
+                    {/* Notifications */}
+                    <div className="relative cursor-pointer hover:bg-slate-50 p-2 rounded-full transition-colors">
+                        <span className="material-icons text-slate-400 text-[22px]">notifications</span>
+                        <div className="absolute top-2 right-2.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></div>
+                    </div>
+
                     {/* Profile */}
                     <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
                         <div className="text-right">

@@ -3,9 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const verificationItems = [
-    { name: "Verification Dashboard", icon: "pending_actions", href: "/verification/pending", iconColor: "text-amber-600", iconBg: "bg-amber-100" },
+    { name: "Pending Verification", icon: "pending_actions", href: "/verification/pending", iconColor: "text-amber-600", iconBg: "bg-amber-100" },
     { name: "Bulk Approval", icon: "checklist_rtl", href: "/verification/bulk-approval", iconColor: "text-emerald-600", iconBg: "bg-emerald-100" },
-    { name: "Verification History", icon: "history", href: "/verification/history", iconColor: "text-violet-600", iconBg: "bg-violet-100" },
     { name: "Review Case", icon: "rate_review", href: "/verification/review", iconColor: "text-blue-600", iconBg: "bg-blue-100" },
 ];
 

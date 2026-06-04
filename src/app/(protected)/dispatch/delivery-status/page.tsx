@@ -1,44 +1,17 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import {
-    listDeliveryRecords,
-    type DeliveryRecordRow,
-    type ApiDeliveryMethod,
-} from "@/lib/api";
+import { mockDeliveryRecords } from "@/constants/sample-lifecycle";
+import { DeliveryMethod } from "@/types/sample-lifecycle";
 
 const ITEMS_PER_PAGE = 10;
 
-const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string }> = {
+const methodIcons: Record<DeliveryMethod, { icon: string; color: string; bg: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50" },
-    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50" },
-    WHATSAPP: { icon: "chat", color: "text-green-700", bg: "bg-green-50" },
-    POST: { icon: "local_shipping", color: "text-indigo-700", bg: "bg-indigo-50" },
     PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50" },
+    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50" },
-};
-
-const deliveryBuckets = [
-    { label: "12A", start: 0, end: 4 },
-    { label: "4A", start: 4, end: 8 },
-    { label: "8A", start: 8, end: 12 },
-    { label: "12P", start: 12, end: 16 },
-    { label: "4P", start: 16, end: 20 },
-    { label: "8P", start: 20, end: 24 },
-];
-
-const parseHourFromDisplayTime = (value?: string | null) => {
-    if (!value) return null;
-    const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    if (!match) return null;
-
-    let hour = Number(match[1]);
-    const period = match[3].toUpperCase();
-    if (period === "PM" && hour < 12) hour += 12;
-    if (period === "AM" && hour === 12) hour = 0;
-
-    return Number.isFinite(hour) ? hour : null;
 };
 
 export default function DeliveryStatusPage() {
@@ -46,82 +19,34 @@ export default function DeliveryStatusPage() {
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [currentPage, setCurrentPage] = useState(1);
-    const [rows, setRows] = useState<DeliveryRecordRow[]>([]);
-    const [overview, setOverview] = useState<DeliveryRecordRow[]>([]);
-    const [totalPages, setTotalPages] = useState(1);
-    const [totalElements, setTotalElements] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
 
-    const loadOverview = useCallback(async () => {
-        try {
-            const res = await listDeliveryRecords({ page: 0, size: 500, sort: "authorizedAt,desc" });
-            setOverview(res.content);
-        } catch {
-            /* ignore */
-        }
-    }, []);
+    const filtered = useMemo(() => {
+        const q = search.toLowerCase();
+        return mockDeliveryRecords.filter((r) => {
+            const matchesSearch =
+                r.reportId.toLowerCase().includes(q) ||
+                r.patientName.toLowerCase().includes(q) ||
+                r.testName.toLowerCase().includes(q);
+            const matchesStatus =
+                statusFilter === "All" || r.status === statusFilter;
+            return matchesSearch && matchesStatus;
+        });
+    }, [search, statusFilter]);
 
-    const loadTable = useCallback(async () => {
-        setLoading(true);
-        setError("");
-        try {
-            const params: Record<string, unknown> = {
-                page: currentPage - 1,
-                size: ITEMS_PER_PAGE,
-                sort: "authorizedAt,desc",
-            };
-            if (statusFilter !== "All") params.status = statusFilter;
-            if (search.trim()) params.keyword = search.trim();
-            const res = await listDeliveryRecords(params);
-            setRows(res.content);
-            setTotalPages(Math.max(1, res.totalPages));
-            setTotalElements(res.totalElements);
-        } catch (e) {
-            console.error(e);
-            setError("Could not load delivery records.");
-            setRows([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [currentPage, statusFilter, search]);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+    const paginated = filtered.slice(
+        (currentPage - 1) * ITEMS_PER_PAGE,
+        currentPage * ITEMS_PER_PAGE
+    );
 
-    useEffect(() => { void loadOverview(); }, [loadOverview]);
-    useEffect(() => { void loadTable(); }, [loadTable]);
-
-    const tabCounts = useMemo(() => {
-        const list = overview;
-        return {
-            All: list.length,
-            DELIVERED: list.filter((r) => r.status === "DELIVERED").length,
-            PENDING: list.filter((r) => r.status === "PENDING" || r.status === "PARTIAL").length,
-            FAILED: list.filter((r) => r.status === "FAILED").length,
-        } as Record<"All" | "DELIVERED" | "PENDING" | "FAILED", number>;
-    }, [overview]);
-
-    const deliveredCount = tabCounts.DELIVERED;
-    const pendingCount = tabCounts.PENDING;
-    const failedCount = tabCounts.FAILED;
-    const deliveryTrend = useMemo(() => {
-        const counts = deliveryBuckets.map((bucket) => ({
-            ...bucket,
-            count: overview.filter((record) => {
-                const hour = parseHourFromDisplayTime(record.dispatchedTime);
-                return hour != null && hour >= bucket.start && hour < bucket.end;
-            }).length,
-        }));
-        const max = Math.max(1, ...counts.map((bucket) => bucket.count));
-        return counts.map((bucket) => ({
-            ...bucket,
-            height: `${Math.max(8, Math.round((bucket.count / max) * 100))}%`,
-        }));
-    }, [overview]);
+    const deliveredCount = mockDeliveryRecords.filter((r) => r.status === "DELIVERED").length;
+    const pendingCount = mockDeliveryRecords.filter((r) => r.status === "PENDING").length;
+    const failedCount = mockDeliveryRecords.filter((r) => r.status === "FAILED").length;
 
     const handleExportAuditLog = () => {
-        const data = rows.length ? rows : overview;
-        const exportRows = [
-            ["Report ID", "Patient", "Test", "Methods", "Status", "Dispatched", "Delivered", "Tracking"],
-            ...data.map((r) => [
+        const rows = [
+            ["Report ID", "Patient", "Test", "Methods", "Status", "Dispatched", "Delivered"],
+            ...mockDeliveryRecords.map((r) => [
                 r.reportId,
                 r.patientName,
                 r.testName,
@@ -129,10 +54,9 @@ export default function DeliveryStatusPage() {
                 r.status,
                 r.dispatchedTime,
                 r.deliveredTime ?? "—",
-                r.trackingNumber ?? "",
             ]),
         ];
-        const csv = exportRows.map((row) => row.join(",")).join("\n");
+        const csv = rows.map((row) => row.join(",")).join("\n");
         const blob = new Blob([csv], { type: "text/csv" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -153,10 +77,11 @@ export default function DeliveryStatusPage() {
             default:
                 return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">PENDING</span>;
         }
-    };
+    }
 
     return (
         <div>
+            {/* Page Title */}
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Delivery Status</h1>
@@ -174,7 +99,6 @@ export default function DeliveryStatusPage() {
                         />
                     </div>
                     <button
-                        type="button"
                         onClick={handleExportAuditLog}
                         className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors w-full sm:w-auto"
                     >
@@ -184,10 +108,7 @@ export default function DeliveryStatusPage() {
                 </div>
             </div>
 
-            {error && (
-                <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2">{error}</div>
-            )}
-
+            {/* Stat Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="flex items-center justify-between mb-4">
@@ -210,7 +131,7 @@ export default function DeliveryStatusPage() {
                     </div>
                     <p className="text-3xl font-bold text-slate-800">{pendingCount}</p>
                     <div className="flex items-center gap-2 mt-1">
-                        <p className="text-sm font-semibold text-slate-600">Pending / Partial</p>
+                        <p className="text-sm font-semibold text-slate-600">Pending</p>
                         <span className="text-[11px] text-amber-500 font-medium">Awaiting delivery</span>
                     </div>
                 </div>
@@ -229,48 +150,106 @@ export default function DeliveryStatusPage() {
                 </div>
             </div>
 
+            {/* Delivery Trend Chart (Mockul UI) */}
             <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6 mb-8 relative">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                     <div>
                         <h3 className="text-sm font-bold text-slate-800 mb-1">Delivery Trend Today</h3>
-                        <p className="text-xs text-slate-500">Grouped from real dispatch records</p>
+                        <p className="text-xs text-slate-500">Delivered vs Failed per hour</p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2">
+                            <div className="w-3 h-1 rounded-full bg-emerald-500" />
+                            <span className="text-xs font-semibold text-slate-600">Delivered</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="w-3 h-1 rounded-full bg-red-500" />
+                            <span className="text-xs font-semibold text-slate-600">Failed</span>
+                        </div>
                     </div>
                 </div>
-                <div className="h-36 grid grid-cols-6 items-end gap-3 border border-slate-100 rounded-xl bg-slate-50/40 px-4 py-3">
-                    {deliveryTrend.map((bucket) => (
-                        <div key={bucket.label} className="flex h-full flex-col justify-end gap-2">
-                            <div className="flex flex-1 items-end justify-center">
-                                <div
-                                    className="w-full max-w-8 rounded-t-lg bg-primary/80"
-                                    style={{ height: bucket.height }}
-                                    title={`${bucket.count} delivery record(s)`}
-                                />
-                            </div>
-                            <div className="text-center text-[11px] font-semibold text-slate-500">{bucket.label}</div>
-                        </div>
-                    ))}
-                </div>
-            </div>
 
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
-                <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30 gap-4">
-                    <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-                        {(["All", "DELIVERED", "PENDING", "FAILED"] as const).map((status) => (
-                            <button
-                                type="button"
-                                key={status}
-                                onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${statusFilter === status ? "bg-primary text-white border-primary" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
-                            >
-                                {status}
-                                <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusFilter === status ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
-                                    {tabCounts[status]}
-                                </span>
-                            </button>
+                <div className="h-48 w-full flex items-end justify-between px-2 gap-2 relative">
+                    {/* Y-axis labels */}
+                    <div className="absolute left-0 top-0 bottom-6 w-8 flex flex-col justify-between text-[10px] text-slate-400 font-medium text-right pr-2">
+                        <span>20</span>
+                        <span>15</span>
+                        <span>10</span>
+                        <span>5</span>
+                        <span>0</span>
+                    </div>
+
+                    {/* Grid lines */}
+                    <div className="absolute left-8 right-0 top-0 bottom-6 flex flex-col justify-between z-0">
+                        <div className="w-full h-px border-t border-dashed border-slate-200" />
+                        <div className="w-full h-px border-t border-dashed border-slate-200" />
+                        <div className="w-full h-px border-t border-dashed border-slate-200" />
+                        <div className="w-full h-px border-t border-dashed border-slate-200" />
+                        <div className="w-full h-px bg-slate-200" />
+                    </div>
+
+                    {/* Bars - we simulate a multi-line chart using grouped bars here for aesthetics without recharts */}
+                    <div className="flex-1 flex justify-between items-end h-[calc(100%-24px)] ml-8 z-10 w-full px-4">
+                        {[
+                            { time: '08:00', delivered: 4, failed: 1 },
+                            { time: '09:00', delivered: 8, failed: 0 },
+                            { time: '10:00', delivered: 6, failed: 2 },
+                            { time: '11:00', delivered: 12, failed: 1 },
+                            { time: '12:00', delivered: 9, failed: 0 },
+                            { time: '13:00', delivered: 15, failed: 1 },
+                            { time: '14:00', delivered: 7, failed: 3 },
+                        ].map((data, i) => (
+                            <div key={i} className="flex flex-col items-center gap-2 w-full h-full justify-end relative">
+                                <div className="flex items-end justify-center w-full gap-1 sm:gap-2 h-full">
+                                    {/* Delivered Bar */}
+                                    <div className="w-full max-w-[12px] sm:max-w-[20px] bg-emerald-500 rounded-t border-b border-emerald-600 relative group cursor-pointer transition-all hover:bg-emerald-400" style={{ height: `${(data.delivered / 20) * 100}%` }}>
+                                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-20">
+                                            {data.delivered} Del
+                                        </div>
+                                    </div>
+                                    {/* Failed Bar */}
+                                    <div className="w-full max-w-[12px] sm:max-w-[20px] bg-red-500 rounded-t border-b border-red-600 relative group cursor-pointer transition-all hover:bg-red-400" style={{ height: `${Math.max(2, (data.failed / 20) * 100)}%` }}>
+                                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-20">
+                                            {data.failed} Fail
+                                        </div>
+                                    </div>
+                                </div>
+                                <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{data.time}</span>
+                            </div>
                         ))}
                     </div>
                 </div>
+            </div>
 
+            {/* Delivery Records Table */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
+
+                {/* Toolbar */}
+                <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30 gap-4">
+                    <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                        {["All", "DELIVERED", "PENDING", "FAILED"].map((status) => {
+                            const count = status === "All" ? mockDeliveryRecords.length : mockDeliveryRecords.filter((r) => r.status === status).length;
+                            return (
+                                <button
+                                    key={status}
+                                    onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
+                                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${statusFilter === status ? "bg-primary text-white border-primary" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                                >
+                                    {status}
+                                    <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusFilter === status ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
+                                        {count}
+                                    </span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                    <button className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors w-full sm:w-auto">
+                        <span className="material-icons text-[18px]">filter_list</span>
+                        Filter
+                    </button>
+                </div>
+
+                {/* Table */}
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
@@ -282,34 +261,38 @@ export default function DeliveryStatusPage() {
                                 <th className="px-4 py-4 border-b border-slate-100">Status</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Dispatched</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Delivered</th>
-                                <th className="px-4 py-4 border-b border-slate-100">Tracking</th>
                                 <th className="px-6 py-4 border-b border-slate-100 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {loading ? (
+                            {paginated.length === 0 ? (
                                 <tr>
-                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">Loading...</td>
-                                </tr>
-                            ) : rows.length === 0 ? (
-                                <tr>
-                                    <td colSpan={9} className="text-center py-16 text-slate-400 text-sm">
+                                    <td colSpan={8} className="text-center py-16 text-slate-400 text-sm">
                                         No delivery records found.
                                     </td>
                                 </tr>
                             ) : (
-                                rows.map((record) => (
-                                    <tr
-                                        key={record.reportId + record.dispatchedTime}
-                                        className={`border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors ${record.status === "FAILED" ? "bg-red-50/30" : "bg-white"}`}
-                                    >
+                                paginated.map((record, index) => (
+                                    <tr key={index} className={`border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors ${record.status === 'FAILED' ? 'bg-red-50/30' : 'bg-white'}`}>
+
+                                        {/* Report ID */}
                                         <td className="px-6 py-4">
-                                            <span className="font-mono text-[13px] font-bold text-slate-700">{record.reportId}</span>
+                                            <span className="font-mono text-[13px] font-bold text-slate-700">
+                                                {record.reportId}
+                                            </span>
                                         </td>
+
+                                        {/* Patient */}
                                         <td className="px-4 py-4">
                                             <div className="text-sm font-bold text-slate-800">{record.patientName}</div>
                                         </td>
-                                        <td className="px-4 py-4 text-[13px] text-slate-600 font-medium">{record.testName}</td>
+
+                                        {/* Test */}
+                                        <td className="px-4 py-4 text-[13px] text-slate-600 font-medium">
+                                            {record.testName}
+                                        </td>
+
+                                        {/* Methods */}
                                         <td className="px-4 py-4">
                                             <div className="flex gap-1.5">
                                                 {record.methods.map((method) => {
@@ -319,7 +302,7 @@ export default function DeliveryStatusPage() {
                                                         <div
                                                             key={method}
                                                             title={method}
-                                                            className={`w-6 h-6 rounded-md ${m.bg} flex items-center justify-center border border-white/50`}
+                                                            className={`w-6 h-6 rounded-md ${m.bg} flex items-center justify-center border border-white/50 cursor-pointer hover:shadow-sm transition-all`}
                                                         >
                                                             <span className={`material-icons text-[12px] ${m.color}`}>{m.icon}</span>
                                                         </div>
@@ -327,26 +310,26 @@ export default function DeliveryStatusPage() {
                                                 })}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-4">{getStatusBadge(record.status)}</td>
-                                        <td className="px-4 py-4 text-xs font-semibold text-slate-600">{record.dispatchedTime}</td>
+
+                                        {/* Status */}
+                                        <td className="px-4 py-4">
+                                            {getStatusBadge(record.status)}
+                                        </td>
+
+                                        {/* Dispatched */}
+                                        <td className="px-4 py-4 text-xs font-semibold text-slate-600">
+                                            {record.dispatchedTime}
+                                        </td>
+
+                                        {/* Delivered */}
                                         <td className={`px-4 py-4 text-xs font-semibold ${record.deliveredTime ? "text-emerald-600" : "text-slate-400"}`}>
                                             {record.deliveredTime ?? "—"}
                                         </td>
-                                        <td className="px-4 py-4 text-xs font-semibold text-slate-600">
-                                            {record.trackingNumber ? (
-                                                record.trackingUrl ? (
-                                                    <a href={record.trackingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                                                        {record.trackingNumber}
-                                                    </a>
-                                                ) : record.trackingNumber
-                                            ) : (
-                                                <span className="text-slate-400">-</span>
-                                            )}
-                                        </td>
+
+                                        {/* Actions */}
                                         <td className="px-6 py-4 text-right">
                                             {record.status === "FAILED" ? (
                                                 <button
-                                                    type="button"
                                                     onClick={() => router.push("/dispatch/failed-deliveries")}
                                                     className="px-4 py-2 text-xs font-bold rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors shadow-sm shadow-red-600/30"
                                                 >
@@ -354,8 +337,7 @@ export default function DeliveryStatusPage() {
                                                 </button>
                                             ) : (
                                                 <button
-                                                    type="button"
-                                                    onClick={() => router.push(`/dispatch/authorized-reports/${encodeURIComponent(record.reportId)}`)}
+                                                    onClick={() => router.push(`/dispatch/authorized-reports`)}
                                                     className="px-4 py-2 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors"
                                                 >
                                                     View
@@ -369,18 +351,13 @@ export default function DeliveryStatusPage() {
                     </table>
                 </div>
 
+                {/* Pagination */}
                 <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
                     <span className="text-sm text-slate-500">
-                        Showing{" "}
-                        <strong>
-                            {totalElements === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–
-                            {Math.min(currentPage * ITEMS_PER_PAGE, totalElements)}
-                        </strong>{" "}
-                        of <strong>{totalElements}</strong> records
+                        Showing <strong>{Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, filtered.length)}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}</strong> of <strong>{filtered.length}</strong> records
                     </span>
                     <div className="flex items-center gap-2">
                         <button
-                            type="button"
                             onClick={() => setCurrentPage((p) => p - 1)}
                             disabled={currentPage === 1}
                             className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -389,7 +366,6 @@ export default function DeliveryStatusPage() {
                         </button>
                         {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                             <button
-                                type="button"
                                 key={page}
                                 onClick={() => setCurrentPage(page)}
                                 className={`w-8 h-8 flex items-center justify-center rounded-md text-sm font-bold transition-colors ${page === currentPage ? "bg-primary text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
@@ -398,7 +374,6 @@ export default function DeliveryStatusPage() {
                             </button>
                         ))}
                         <button
-                            type="button"
                             onClick={() => setCurrentPage((p) => p + 1)}
                             disabled={currentPage === totalPages}
                             className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

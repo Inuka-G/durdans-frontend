@@ -1,14 +1,10 @@
 import { useState, useEffect } from "react";
+import { Branch } from "@/lib/api";
 
 interface BranchEditModalProps {
     isOpen: boolean;
     onClose: () => void;
-    branchData?: {
-        id: string;
-        name: string;
-        location: string;
-        status: string;
-    } | null;
+    branchData?: Branch | null;
 }
 
 export default function BranchEditModal({ isOpen, onClose, branchData }: BranchEditModalProps) {
@@ -23,11 +19,11 @@ export default function BranchEditModal({ isOpen, onClose, branchData }: BranchE
     useEffect(() => {
         if (branchData) {
             setFormData({
-                branchName: branchData.name,
-                location: branchData.location,
-                contactEmail: "colombo.main@laborp.com", // mocked default
-                contactPhone: "+94 11 2345 678", // mocked default
-                status: branchData.status
+                branchName: branchData.branchName,
+                location: branchData.address,
+                contactEmail: branchData.email,
+                contactPhone: branchData.phone,
+                status: branchData.status || "Active"
             });
         }
     }, [branchData]);

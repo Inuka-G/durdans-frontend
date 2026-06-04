@@ -1,218 +1,102 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import {
-    getPendingClinicalResults,
-    TestResultSummary,
-} from "@/lib/api";
-import { formatDisplayId } from "@/lib/format-id";
+import { mockValidationSamples } from "@/constants/sample-lifecycle";
+import { ValidationSample } from "@/types/sample-lifecycle";
 
-const PAGE_SIZE = 10;
-const FETCH_PAGE_SIZE = 100;
-
-const formatTimestamp = (value?: string | null) => {
-    if (!value) {
-        return "-";
-    }
-
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
-        return value;
-    }
-
-    return parsed.toLocaleString("en-LK", {
-        year: "numeric",
-        month: "short",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-};
-
-const getClinicalStatusBadge = (status?: string | null) => {
-    if (status === "TECHNICALLY_VERIFIED") {
-        return (
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 border border-blue-200">
-                Pending Review
-            </span>
-        );
-    }
-
-    return (
-        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-            {status ?? "Unknown"}
-        </span>
-    );
-};
-
-const getFlagBadge = (flag?: string | null) => {
-    if (!flag || flag === "NORMAL") {
-        return (
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">
-                Normal
-            </span>
-        );
-    }
-
-    if (flag === "CRITICAL_HIGH" || flag === "CRITICAL_LOW") {
-        return (
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700 border border-red-200">
-                {flag === "CRITICAL_HIGH" ? "Critical High" : "Critical Low"}
-            </span>
-        );
-    }
-
-    return (
-        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200">
-            {flag.replaceAll("_", " ")}
-        </span>
-    );
-};
-
-type FlagFilter = "ALL" | "FLAGGED" | "CRITICAL" | "HIGH" | "LOW" | "NORMAL";
-type PriorityFilter = "ALL" | "STAT" | "URGENT" | "NORMAL";
+const ITEMS_PER_PAGE = 8;
 
 export default function ClinicalWorklistPage() {
     const router = useRouter();
-    const [results, setResults] = useState<TestResultSummary[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [flagFilter, setFlagFilter] = useState<FlagFilter>("ALL");
-    const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("ALL");
     const [search, setSearch] = useState("");
-    const [page, setPage] = useState(0);
+    const [statusFilter, setStatusFilter] = useState("All");
+    const [currentPage, setCurrentPage] = useState(1);
 
-    useEffect(() => {
-        const loadPendingClinicalResults = async () => {
-            try {
-                setLoading(true);
-                setError(null);
-
-                const firstPage = await getPendingClinicalResults(0, FETCH_PAGE_SIZE);
-
-                if (firstPage.totalPages <= 1) {
-                    setResults(firstPage.content ?? []);
-                    return;
-                }
-
-                const remainingPages = await Promise.all(
-                    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
-                        getPendingClinicalResults(index + 1, FETCH_PAGE_SIZE)
-                    )
-                );
-
-                setResults([
-                    ...(firstPage.content ?? []),
-                    ...remainingPages.flatMap((resultPage) => resultPage.content ?? []),
-                ]);
-            } catch (loadError) {
-                console.error("Failed to load pending clinical results", loadError);
-                setError("Failed to load pending clinical results. Please try again.");
-                setResults([]);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        void loadPendingClinicalResults();
-    }, []);
-
-    const pendingCount = results.filter((result) => result.status === "TECHNICALLY_VERIFIED").length;
-    const flaggedCount = results.filter((result) => result.flag && result.flag !== "NORMAL").length;
-    const criticalCount = results.filter(
-        (result) => result.flag === "CRITICAL_HIGH" || result.flag === "CRITICAL_LOW"
-    ).length;
-    const priorityCounts = {
-        STAT: results.filter((result) => result.priorityLevel === "STAT").length,
-        URGENT: results.filter((result) => result.priorityLevel === "URGENT").length,
-        NORMAL: results.filter((result) => result.priorityLevel === "NORMAL").length,
-    };
-
-    const filteredResults = useMemo(() => {
-        const query = search.trim().toLowerCase();
-
-        return results.filter((result) => {
-            const resultFlag = result.flag ?? "NORMAL";
-            const matchesFlag =
-                flagFilter === "ALL" ||
-                (flagFilter === "NORMAL" && resultFlag === "NORMAL") ||
-                (flagFilter === "FLAGGED" && resultFlag !== "NORMAL") ||
-                (flagFilter === "CRITICAL" &&
-                    (resultFlag === "CRITICAL_HIGH" || resultFlag === "CRITICAL_LOW")) ||
-                (flagFilter === "HIGH" && (resultFlag === "HIGH" || resultFlag === "CRITICAL_HIGH")) ||
-                (flagFilter === "LOW" && (resultFlag === "LOW" || resultFlag === "CRITICAL_LOW"));
-
-            const matchesPriority =
-                priorityFilter === "ALL" || result.priorityLevel === priorityFilter;
-
-            const displayResultId = formatDisplayId(result.resultId, "RES").toLowerCase();
-
+    const filtered = useMemo(() => {
+        const q = search.toLowerCase();
+        return mockValidationSamples.filter((s) => {
             const matchesSearch =
-                query.length === 0 ||
-                result.resultId.toLowerCase().includes(query) ||
-                displayResultId.includes(query) ||
-                (result.patientName ?? "").toLowerCase().includes(query) ||
-                (result.testType ?? "").toLowerCase().includes(query) ||
-                (result.technicianName ?? "").toLowerCase().includes(query) ||
-                (result.priorityLevel ?? "").toLowerCase().includes(query);
-
-            return matchesFlag && matchesPriority && matchesSearch;
+                s.sampleId.toLowerCase().includes(q) ||
+                s.patientName.toLowerCase().includes(q) ||
+                s.testType.toLowerCase().includes(q) ||
+                s.department.toLowerCase().includes(q);
+            const matchesStatus =
+                statusFilter === "All" || s.status === statusFilter;
+            return matchesSearch && matchesStatus;
         });
-    }, [flagFilter, priorityFilter, results, search]);
+    }, [search, statusFilter]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredResults.length / PAGE_SIZE));
-    const paginatedResults = useMemo(() => {
-        const startIndex = page * PAGE_SIZE;
-        return filteredResults.slice(startIndex, startIndex + PAGE_SIZE);
-    }, [filteredResults, page]);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+    const paginated = filtered.slice(
+        (currentPage - 1) * ITEMS_PER_PAGE,
+        currentPage * ITEMS_PER_PAGE
+    );
 
-    useEffect(() => {
-        setPage(0);
-    }, [flagFilter, priorityFilter, search]);
+    const totalPending = mockValidationSamples.length;
+    const criticalFlags = mockValidationSamples.filter((s) => s.status === "CRITICAL_FLAG").length;
 
-    useEffect(() => {
-        if (page > totalPages - 1) {
-            setPage(Math.max(0, totalPages - 1));
-        }
-    }, [page, totalPages]);
-
-    const handleReview = (result: TestResultSummary) => {
-        router.push(`/clinical/review/${result.resultId}`);
+    const handleReview = (sample: ValidationSample) => {
+        router.push(`/clinical/review`);
     };
+
+    const getUrgencyBadge = (urgency: string) => {
+        switch (urgency) {
+            case "STAT":
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-red-100 text-red-700">STAT</span>;
+            case "URGENT":
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-orange-100 text-orange-700">URGENT</span>;
+            default:
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">ROUTINE</span>;
+        }
+    };
+
+    const getStatusBadge = (status: string) => {
+        switch (status) {
+            case "CRITICAL_FLAG":
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">CRITICAL FLAG</span>;
+            case "ABNORMAL":
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-yellow-100 text-yellow-800 border border-yellow-200">ABNORMAL</span>;
+            case "PENDING":
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">PENDING</span>;
+            default:
+                return <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">AUTHORIZED</span>;
+        }
+    }
 
     return (
-        <div className="max-w-[1400px] mx-auto">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+        <div>
+            {/* Page Title */}
+            <div className="flex items-start justify-between mb-8">
                 <div>
-                    <p className="text-sm font-semibold uppercase tracking-[0.24em] text-sky-700">
-                        Clinical Approval
-                    </p>
-                    <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-                        Clinical Worklist
-                    </h1>
+                    <h1 className="text-2xl font-bold text-slate-800">Clinical Validation</h1>
+                    <p className="text-sm text-slate-500 mt-1">Authorize verified laboratory results for clinical release.</p>
+                </div>
+                <div className="relative">
+                    <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
+                    <input
+                        type="text"
+                        placeholder="Search Sample ID or Patient..."
+                        value={search}
+                        onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                        className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 w-72"
+                    />
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+            {/* Stat Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
                     <div className="flex items-center justify-between mb-4">
                         <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
-                            <span className="material-icons text-blue-600">medical_services</span>
+                            <span className="material-icons text-blue-600">verified_user</span>
                         </div>
                     </div>
-                    <p className="text-3xl font-bold text-slate-800">{pendingCount}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-600">Pending Review</p>
-                </div>
-
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
-                            <span className="material-icons text-amber-600">flag</span>
-                        </div>
+                    <p className="text-3xl font-bold text-slate-800">{totalPending}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                        <p className="text-sm font-semibold text-slate-600">Pending Authorization</p>
+                        <span className="text-[11px] text-slate-400 font-medium">Cases</span>
                     </div>
-                    <p className="text-3xl font-bold text-slate-800">{flaggedCount}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-600">Flagged Results</p>
                 </div>
 
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
@@ -221,160 +105,128 @@ export default function ClinicalWorklistPage() {
                             <span className="material-icons text-red-600">warning</span>
                         </div>
                     </div>
-                    <p className="text-3xl font-bold text-slate-800">{criticalCount}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-600">Critical Cases</p>
-                </div>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 mb-6">
-                <div className="flex flex-col xl:flex-row xl:items-center gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        {[
-                            { id: "ALL" as const, label: "All", count: results.length },
-                            { id: "FLAGGED" as const, label: "Flagged", count: flaggedCount },
-                            { id: "CRITICAL" as const, label: "Critical Cases", count: criticalCount },
-                            { id: "HIGH" as const, label: "High", count: results.filter((result) => result.flag === "HIGH" || result.flag === "CRITICAL_HIGH").length },
-                            { id: "LOW" as const, label: "Low", count: results.filter((result) => result.flag === "LOW" || result.flag === "CRITICAL_LOW").length },
-                            { id: "NORMAL" as const, label: "Normal", count: results.filter((result) => !result.flag || result.flag === "NORMAL").length },
-                        ].map((item) => (
-                            <button
-                                key={item.id}
-                                onClick={() => setFlagFilter(item.id)}
-                                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors border ${flagFilter === item.id
-                                    ? "bg-primary text-white border-primary"
-                                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                                    }`}
-                            >
-                                {item.label}
-                                <span
-                                    className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${flagFilter === item.id
-                                        ? "bg-white/20 text-white"
-                                        : "bg-slate-100 text-slate-500"
-                                        }`}
-                                >
-                                    {item.count}
-                                </span>
-                            </button>
-                        ))}
+                    <p className="text-3xl font-bold text-slate-800">{criticalFlags}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                        <p className="text-sm font-semibold text-slate-600">Critical Flags</p>
+                        <span className="text-[11px] text-red-500 font-medium">Require immediate review</span>
                     </div>
+                </div>
 
-                    <select
-                        value={priorityFilter}
-                        onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    >
-                        <option value="ALL">All priorities ({results.length})</option>
-                        <option value="STAT">STAT ({priorityCounts.STAT})</option>
-                        <option value="URGENT">Urgent ({priorityCounts.URGENT})</option>
-                        <option value="NORMAL">Normal ({priorityCounts.NORMAL})</option>
-                    </select>
-
-                    <div className="relative xl:ml-auto flex-1 xl:max-w-[420px]">
-                        <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">
-                            search
-                        </span>
-                        <input
-                            type="text"
-                            placeholder="Search by result ID, patient, test group, or MLT..."
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            className="w-full pl-10 pr-4 py-2.5 text-sm font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                        />
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+                    <div className="flex items-center justify-between mb-4">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
+                            <span className="material-icons text-emerald-600">schedule</span>
+                        </div>
+                    </div>
+                    <p className="text-3xl font-bold text-slate-800">38 mins</p>
+                    <div className="flex items-center gap-2 mt-1">
+                        <p className="text-sm font-semibold text-slate-600">Avg Turnaround</p>
+                        <span className="text-[11px] text-slate-400 font-medium">Today</span>
                     </div>
                 </div>
             </div>
 
+            {/* Table Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
+
+                {/* Toolbar */}
+                <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {["All", "CRITICAL_FLAG", "ABNORMAL", "PENDING"].map((status) => {
+                            const count = status === "All" ? mockValidationSamples.length : mockValidationSamples.filter((s) => s.status === status).length;
+                            return (
+                                <button
+                                    key={status}
+                                    onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
+                                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${statusFilter === status ? "bg-primary text-white border-primary" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                                >
+                                    {status === "CRITICAL_FLAG" ? "Critical Flag" : status === "ABNORMAL" ? "Abnormal" : status}
+                                    <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusFilter === status ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
+                                        {count}
+                                    </span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                    <button className="flex items-center gap-2 px-4 py-2 text-sm font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 transition-colors">
+                        <span className="material-icons text-[18px]">filter_list</span>
+                        Filter
+                    </button>
+                </div>
+
+                {/* Table */}
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="bg-slate-50/50 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                <th className="px-6 py-4 border-b border-slate-100">Result ID</th>
+                                <th className="px-6 py-4 border-b border-slate-100">Sample ID</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Patient</th>
-                                <th className="px-4 py-4 border-b border-slate-100">Test Group</th>
-                                <th className="px-4 py-4 border-b border-slate-100">Verified By</th>
-                                <th className="px-4 py-4 border-b border-slate-100">Priority</th>
-                                <th className="px-4 py-4 border-b border-slate-100">Flag</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Test Type</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Department</th>
                                 <th className="px-4 py-4 border-b border-slate-100">Status</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Urgency</th>
+                                <th className="px-4 py-4 border-b border-slate-100">Time Elapsed</th>
                                 <th className="px-6 py-4 border-b border-slate-100 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {loading ? (
+                            {paginated.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400 text-sm">
-                                        Loading clinical worklist...
-                                    </td>
-                                </tr>
-                            ) : error ? (
-                                <tr>
-                                    <td colSpan={8} className="px-6 py-16 text-center">
-                                        <div className="flex flex-col items-center gap-3">
-                                            <span className="text-sm text-slate-500">{error}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => window.location.reload()}
-                                                className="px-4 py-2 text-xs font-bold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors"
-                                            >
-                                                Retry
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : filteredResults.length === 0 ? (
-                                <tr>
-                                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400 text-sm">
-                                        No clinical cases found matching your filters.
+                                    <td colSpan={8} className="text-center py-16 text-slate-400 text-sm">
+                                        No cases found matching your search criteria.
                                     </td>
                                 </tr>
                             ) : (
-                                paginatedResults.map((result) => (
+                                paginated.map((sample: ValidationSample) => (
                                     <tr
-                                        key={result.resultId}
-                                        className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors"
+                                        key={sample.id}
+                                        className={`border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors ${sample.status === 'CRITICAL_FLAG' ? 'bg-red-50/30' : ''}`}
                                     >
                                         <td className="px-6 py-4">
-                                            <div>
-                                                <div className="font-mono text-[13px] font-bold text-slate-700 break-all">
-                                                    {formatDisplayId(result.resultId, "RES")}
-                                                </div>
-                                                <div className="mt-1 text-xs font-medium text-slate-400">
-                                                    Updated {formatTimestamp(result.updatedAt ?? result.createdAt)}
-                                                </div>
+                                            <div className="flex items-center gap-2">
+                                                {sample.status === "CRITICAL_FLAG" && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                                                )}
+                                                <span className="font-mono text-[13px] font-bold text-slate-700">
+                                                    {sample.sampleId}
+                                                </span>
                                             </div>
                                         </td>
                                         <td className="px-4 py-4">
-                                            <div className="text-sm font-bold text-slate-800">
-                                                {result.patientName || "Unknown patient"}
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center shrink-0 border border-blue-100">
+                                                    <span className="text-[11px] font-bold text-blue-600">{sample.patientInitials}</span>
+                                                </div>
+                                                <div>
+                                                    <div className="text-sm font-bold text-slate-800">{sample.patientName}</div>
+                                                    <div className="text-[11px] text-slate-500 mt-0.5">{sample.patientAge} • {sample.patientGender} • {sample.patientIdNo}</div>
+                                                </div>
                                             </div>
                                         </td>
+                                        <td className="px-4 py-4 text-slate-600 font-medium">{sample.testType}</td>
                                         <td className="px-4 py-4">
-                                            <span className="text-sm font-semibold text-slate-700">
-                                                {result.testType || "Unknown Test Group"}
+                                            <span className="px-2.5 py-1 bg-slate-100 rounded-md text-[11px] font-bold text-slate-600">
+                                                {sample.department}
                                             </span>
                                         </td>
                                         <td className="px-4 py-4">
-                                            <span className="text-sm font-semibold text-slate-700">
-                                                {result.technicianName || result.mltName || "-"}
-                                            </span>
+                                            {getStatusBadge(sample.status)}
                                         </td>
                                         <td className="px-4 py-4">
-                                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                                                {result.priorityLevel || "-"}
-                                            </span>
+                                            {getUrgencyBadge(sample.urgency)}
                                         </td>
                                         <td className="px-4 py-4">
-                                            {getFlagBadge(result.flag)}
-                                        </td>
-                                        <td className="px-4 py-4">
-                                            {getClinicalStatusBadge(result.status)}
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="material-icons text-[14px] text-slate-400">schedule</span>
+                                                <span className="text-xs font-semibold text-slate-600">{sample.timeElapsed}</span>
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <button
-                                                onClick={() => handleReview(result)}
-                                                className="px-4 py-2 text-xs font-bold rounded-lg transition-colors text-white bg-primary hover:bg-primary/90 shadow-sm shadow-primary/30"
+                                                onClick={() => handleReview(sample)}
+                                                className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors text-white ${sample.status === "CRITICAL_FLAG" ? "bg-red-600 hover:bg-red-700 shadow-sm shadow-red-500/30" : "bg-primary hover:bg-primary/90 shadow-sm shadow-primary/30"}`}
                                             >
-                                                Review
+                                                {sample.status === "CRITICAL_FLAG" ? "Urgent Review" : "Review"}
                                             </button>
                                         </td>
                                     </tr>
@@ -384,32 +236,37 @@ export default function ClinicalWorklistPage() {
                     </table>
                 </div>
 
-                {!loading && !error && totalPages > 1 && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50 text-sm font-medium text-slate-500">
-                        <span>
-                            Page {page + 1} of {totalPages} •{" "}
-                            <span className="text-slate-400">
-                                {filteredResults.length.toLocaleString()} matching
-                            </span>
-                        </span>
-                        <div className="flex gap-1.5">
+                {/* Pagination */}
+                <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+                    <span className="text-sm text-slate-500">
+                        Showing <strong>{Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, filtered.length)}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}</strong> of <strong>{filtered.length}</strong> cases
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage((p) => p - 1)}
+                            disabled={currentPage === 1}
+                            className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <span className="material-icons text-[18px]">chevron_left</span>
+                        </button>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                             <button
-                                onClick={() => setPage((previous) => Math.max(0, previous - 1))}
-                                disabled={page === 0}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                                key={page}
+                                onClick={() => setCurrentPage(page)}
+                                className={`w-8 h-8 flex items-center justify-center rounded-md text-sm font-bold transition-colors ${page === currentPage ? "bg-primary text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
                             >
-                                Previous
+                                {page}
                             </button>
-                            <button
-                                onClick={() => setPage((previous) => Math.min(totalPages - 1, previous + 1))}
-                                disabled={page >= totalPages - 1}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                            >
-                                Next
-                            </button>
-                        </div>
+                        ))}
+                        <button
+                            onClick={() => setCurrentPage((p) => p + 1)}
+                            disabled={currentPage === totalPages}
+                            className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <span className="material-icons text-[18px]">chevron_right</span>
+                        </button>
                     </div>
-                )}
+                </div>
             </div>
         </div>
     );

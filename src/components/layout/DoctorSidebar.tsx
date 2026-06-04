@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 const clinicalItems = [
     { name: "Clinical Worklist", icon: "medical_services", href: "/clinical/worklist", iconColor: "text-blue-600", iconBg: "bg-blue-100" },
     { name: "Review Case", icon: "rate_review", href: "/clinical/review", iconColor: "text-emerald-600", iconBg: "bg-emerald-100" },
-    { name: "Clinical History", icon: "history", href: "/clinical/history", iconColor: "text-violet-600", iconBg: "bg-violet-100" },
 ];
 
 export default function DoctorSidebar() {

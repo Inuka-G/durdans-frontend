@@ -19,15 +19,6 @@ export interface LabTest {
     testName: string;
     category: TestCategory;
     price: number;
-    sampleType?: string;
-    tubeType?: string;
-    turnAroundTimeHours?: number;
-    department?: string;
-    requiresFasting?: boolean;
-    parametersCount?: number;
-    analyzer?: string;
-    specimenVolume?: string;
-    source?: string;
 }
 
 export type TestCategory = 'Hematology' | 'Biochemistry' | 'Urinalysis';
@@ -48,8 +39,6 @@ export interface TestOrder {
     serviceCharge: number;
     discount: number;
     totalAmount: number;
-    createdBy?: string;
-    paymentStatus?: PaymentStatus;
 }
 
 export interface OrderTest {
@@ -60,42 +49,7 @@ export interface OrderTest {
     price: number;
 }
 
-export type OrderStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'SAMPLE_COLLECTED' | 'REJECTED';
-
-export type OrderTrackingStatus = 'COMPLETED' | 'CURRENT' | 'PENDING' | 'FAILED';
-
-export interface OrderTrackingStep {
-    key: string;
-    label: string;
-    status: OrderTrackingStatus;
-    timestamp?: string | null;
-    description?: string | null;
-}
-
-export interface OrderTrackingEvent {
-    id: string;
-    stage: string;
-    title: string;
-    description?: string | null;
-    status: OrderTrackingStatus;
-    timestamp?: string | null;
-    performedBy?: string | null;
-    testName?: string | null;
-    barcode?: string | null;
-    method?: string | null;
-    trackingNumber?: string | null;
-    trackingUrl?: string | null;
-}
-
-export interface OrderTrackingResponse {
-    orderId: string;
-    orderNo: string;
-    orderStatus: OrderStatus;
-    currentStage: string;
-    currentDescription?: string | null;
-    steps: OrderTrackingStep[];
-    events: OrderTrackingEvent[];
-}
+export type OrderStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
 // ── Billing ────────────────────────────────────────────────────────────────
 export interface Bill {
@@ -126,7 +80,7 @@ export interface BillLineItem {
     totalPrice: number;
 }
 
-export type PaymentStatus = 'PAID' | 'PENDING';
+export type PaymentStatus = 'PAID' | 'PARTIAL' | 'OVERDUE';
 
 export interface Payment {
     id: string;
@@ -149,11 +103,9 @@ export type PaymentMethod =
 // ── Dashboard Stats ────────────────────────────────────────────────────────
 export interface OrdersBillingStats {
     testOrdersToday: number;
-    pendingPayments?: number;
     overduePayments: number;
     partialPayments: number;
     totalRevenueToday: number;
-    trend?: string;
 }
 
 // ── Tax Invoices ───────────────────────────────────────────────────────────

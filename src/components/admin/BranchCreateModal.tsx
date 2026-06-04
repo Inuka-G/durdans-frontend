@@ -3,9 +3,10 @@ import { useState } from "react";
 interface BranchCreateModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onSave: (branchData: any) => Promise<void>;
 }
 
-export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModalProps) {
+export default function BranchCreateModal({ isOpen, onClose, onSave }: BranchCreateModalProps) {
     const [formData, setFormData] = useState({
         branchName: "",
         location: "",
@@ -13,23 +14,37 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
         contactPhone: "",
         status: "Active"
     });
+    const [isSaving, setIsSaving] = useState(false);
 
     if (!isOpen) return null;
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // Here you would typically handle the API submission
-        console.log("Submitting new branch:", formData);
-
-        // Reset and close
-        setFormData({
-            branchName: "",
-            location: "",
-            contactEmail: "",
-            contactPhone: "",
-            status: "Active"
-        });
-        onClose();
+        setIsSaving(true);
+        try {
+            const payload = {
+                branchName: formData.branchName,
+                address: formData.location,
+                phone: formData.contactPhone,
+                email: formData.contactEmail,
+                adminUsername: "admin_" + formData.branchName.toLowerCase().trim().replace(/[^a-z0-9]/g, "_"),
+                status: formData.status
+            };
+            await onSave(payload);
+            // Reset and close
+            setFormData({
+                branchName: "",
+                location: "",
+                contactEmail: "",
+                contactPhone: "",
+                status: "Active"
+            });
+            onClose();
+        } catch (error) {
+            console.error("Failed to save branch", error);
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -48,7 +63,8 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                     </div>
                     <button
                         onClick={onClose}
-                        className="text-slate-400 hover:text-slate-600 transition-colors p-1"
+                        disabled={isSaving}
+                        className="text-slate-400 hover:text-slate-600 transition-colors p-1 disabled:opacity-50"
                     >
                         <span className="material-icons text-[20px]">close</span>
                     </button>
@@ -62,8 +78,9 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                         <input
                             type="text"
                             required
+                            disabled={isSaving}
                             placeholder="e.g. Colombo Main Branch"
-                            className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
+                            className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-50"
                             value={formData.branchName}
                             onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
                         />
@@ -74,8 +91,9 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                         <input
                             type="text"
                             required
+                            disabled={isSaving}
                             placeholder="e.g. Colombo 07"
-                            className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
+                            className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-50"
                             value={formData.location}
                             onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                         />
@@ -86,8 +104,9 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                             <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">Contact Email</label>
                             <input
                                 type="email"
+                                disabled={isSaving}
                                 placeholder="colombo@hospital.com"
-                                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
+                                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-50"
                                 value={formData.contactEmail}
                                 onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
                             />
@@ -96,8 +115,9 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                             <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">Contact Phone</label>
                             <input
                                 type="tel"
+                                disabled={isSaving}
                                 placeholder="+94 XX XXX XXXX"
-                                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
+                                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium py-2.5 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-50"
                                 value={formData.contactPhone}
                                 onChange={(e) => setFormData({ ...formData, contactPhone: e.target.value })}
                             />
@@ -108,7 +128,8 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                         <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">Initial Status</label>
                         <div className="relative">
                             <select
-                                className="w-full appearance-none bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold py-2.5 pl-3 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer"
+                                disabled={isSaving}
+                                className="w-full appearance-none bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold py-2.5 pl-3 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer disabled:opacity-50"
                                 value={formData.status}
                                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                             >
@@ -125,15 +146,24 @@ export default function BranchCreateModal({ isOpen, onClose }: BranchCreateModal
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-5 py-2.5 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition-colors text-sm"
+                            disabled={isSaving}
+                            className="px-5 py-2.5 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition-colors text-sm disabled:opacity-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="px-5 py-2.5 rounded-xl font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-sm text-sm"
+                            disabled={isSaving}
+                            className="px-5 py-2.5 rounded-xl font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-sm text-sm flex items-center gap-1.5 disabled:opacity-80"
                         >
-                            Create Branch
+                            {isSaving ? (
+                                <>
+                                    <span className="material-icons animate-spin text-sm">sync</span>
+                                    Creating...
+                                </>
+                            ) : (
+                                "Create Branch"
+                            )}
                         </button>
                     </div>
                 </form>

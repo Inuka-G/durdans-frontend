@@ -1,95 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import {
-    BarChart, Bar, XAxis, YAxis, CartesianGrid,
-    Tooltip, ResponsiveContainer,
-} from 'recharts';
-import {
-    listDispatchReports,
-    type ApiDeliveryMethod,
-    type ApiDispatchItemStatus,
-    type DispatchDashboardItem,
-} from "@/lib/api";
-import { formatDisplayId } from "@/lib/format-id";
+import { mockDispatchReports } from "@/constants/sample-lifecycle";
+import { DispatchReport, DeliveryMethod } from "@/types/sample-lifecycle";
 
 const ITEMS_PER_PAGE = 10;
 
-const methodIcons: Record<ApiDeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
+const methodIcons: Record<DeliveryMethod, { icon: string; color: string; bg: string; label: string }> = {
     EMAIL: { icon: "mail", color: "text-blue-700", bg: "bg-blue-50", label: "Email" },
-    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS" },
-    WHATSAPP: { icon: "chat", color: "text-green-700", bg: "bg-green-50", label: "WhatsApp" },
-    POST: { icon: "local_shipping", color: "text-indigo-700", bg: "bg-indigo-50", label: "Post" },
     PRINT: { icon: "print", color: "text-emerald-700", bg: "bg-emerald-50", label: "Print" },
+    SMS: { icon: "smartphone", color: "text-amber-700", bg: "bg-amber-50", label: "SMS" },
     PORTAL: { icon: "language", color: "text-purple-700", bg: "bg-purple-50", label: "Portal" },
-};
-
-type StatusFilter = "All" | ApiDispatchItemStatus;
-
-const statusOptions: StatusFilter[] = ["All", "PENDING", "DELIVERED", "FAILED", "PARTIAL"];
-
-const getHourKey = (dateValue: string, timeValue: string) => {
-    const parsed = new Date(`${dateValue} ${timeValue}`);
-    if (!Number.isNaN(parsed.getTime())) {
-        return `${String(parsed.getHours()).padStart(2, "0")}:00`;
-    }
-
-    const match = timeValue.match(/(\d{1,2}):\d{2}\s*(AM|PM)?/i);
-    if (!match) return "Other";
-    let hour = Number(match[1]);
-    const meridian = match[2]?.toUpperCase();
-    if (meridian === "PM" && hour < 12) hour += 12;
-    if (meridian === "AM" && hour === 12) hour = 0;
-    return `${String(hour).padStart(2, "0")}:00`;
 };
 
 export default function DispatchDashboardPage() {
     const router = useRouter();
-    const [reports, setReports] = useState<DispatchDashboardItem[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
+    const [statusFilter, setStatusFilter] = useState("All");
     const [currentPage, setCurrentPage] = useState(1);
-
-    const loadReports = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-            const response = await listDispatchReports({
-                page: 0,
-                size: 200,
-                sort: "authorizedAt,desc",
-            });
-            setReports(response.content ?? []);
-        } catch (loadError) {
-            console.error("Failed to load dispatch reports", loadError);
-            setError("Failed to load dispatch reports. Please try again.");
-            setReports([]);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void loadReports();
-    }, [loadReports]);
 
     const filtered = useMemo(() => {
         const q = search.toLowerCase();
-        return reports.filter((r) => {
-            const displayReportId = formatDisplayId(r.reportId, "REP").toLowerCase();
+        return mockDispatchReports.filter((r) => {
             const matchesSearch =
                 r.reportId.toLowerCase().includes(q) ||
-                displayReportId.includes(q) ||
                 r.patientName.toLowerCase().includes(q) ||
                 r.testName.toLowerCase().includes(q);
             const matchesStatus =
                 statusFilter === "All" || r.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
-    }, [reports, search, statusFilter]);
+    }, [search, statusFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
     const paginated = filtered.slice(
@@ -97,24 +39,10 @@ export default function DispatchDashboardPage() {
         currentPage * ITEMS_PER_PAGE
     );
 
-    const totalReports = reports.length;
-    const deliveredCount = reports.filter((r) => r.status === "DELIVERED").length;
-    const failedCount = reports.filter((r) => r.status === "FAILED").length;
-    const pendingCount = reports.filter((r) => r.status === "PENDING" || r.status === "PARTIAL").length;
-
-    const dispatchVolumeData = useMemo(() => {
-        const counts = new Map<string, number>();
-        reports.forEach((report) => {
-            const key = getHourKey(report.authorizedDate, report.authorizedTime);
-            counts.set(key, (counts.get(key) ?? 0) + 1);
-        });
-
-        const rows = Array.from(counts.entries())
-            .sort(([left], [right]) => left.localeCompare(right))
-            .map(([time, dispatched]) => ({ time, dispatched }));
-
-        return rows.length > 0 ? rows : [{ time: "Now", dispatched: 0 }];
-    }, [reports]);
+    const totalReports = mockDispatchReports.length;
+    const deliveredCount = mockDispatchReports.filter((r) => r.status === "DELIVERED").length;
+    const failedCount = mockDispatchReports.filter((r) => r.status === "FAILED").length;
+    const pendingCount = mockDispatchReports.filter((r) => r.status === "PENDING").length;
 
     const getStatusBadge = (status: string) => {
         switch (status) {
@@ -136,7 +64,6 @@ export default function DispatchDashboardPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Report Dispatch Dashboard</h1>
                     <p className="text-sm text-slate-500 mt-1">Manage and track authorized laboratory report deliveries.</p>
-                    {error && <p className="text-xs font-medium text-red-600 mt-1">{error}</p>}
                 </div>
                 <div className="relative">
                     <span className="material-icons absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
@@ -147,14 +74,6 @@ export default function DispatchDashboardPage() {
                         onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                         className="pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 w-72"
                     />
-                    <button
-                        type="button"
-                        onClick={() => void loadReports()}
-                        disabled={loading}
-                        className="absolute -right-11 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 disabled:opacity-50"
-                    >
-                        <span className={`material-icons text-lg ${loading ? "animate-spin" : ""}`}>refresh</span>
-                    </button>
                 </div>
             </div>
 
@@ -216,24 +135,52 @@ export default function DispatchDashboardPage() {
             {/* Charts + Delivery Methods Row */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 mb-8">
 
-                {/* Dispatch Volume Chart — Recharts */}
-                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
+                {/* Dispatch Volume (Mock UI) */}
+                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6 relative">
                     <h3 className="text-sm font-bold text-slate-800 mb-1">Dispatch Volume Today</h3>
-                    <p className="text-xs text-slate-500 mb-4">Reports dispatched per hour</p>
-                    <div className="h-48 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={dispatchVolumeData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }} barSize={24}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                                <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                <Tooltip
-                                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '6px', fontSize: '11px', color: '#ffffff' }}
-                                    formatter={(value) => [`${value} reports`, 'Dispatched']}
-                                    cursor={{ fill: 'rgba(30,111,217,0.06)' }}
-                                />
-                                <Bar dataKey="dispatched" fill="#1E6FD9" radius={[4, 4, 0, 0]} className="hover:opacity-90" />
-                            </BarChart>
-                        </ResponsiveContainer>
+                    <p className="text-xs text-slate-500 mb-6">Reports dispatched per hour</p>
+
+                    <div className="h-48 w-full flex items-end justify-between px-2 gap-2 relative">
+                        {/* Y-axis labels */}
+                        <div className="absolute left-0 top-0 bottom-6 w-8 flex flex-col justify-between text-[10px] text-slate-400 font-medium text-right pr-2">
+                            <span>20</span>
+                            <span>15</span>
+                            <span>10</span>
+                            <span>5</span>
+                            <span>0</span>
+                        </div>
+
+                        {/* Grid lines */}
+                        <div className="absolute left-8 right-0 top-0 bottom-6 flex flex-col justify-between z-0">
+                            <div className="w-full h-px border-t border-dashed border-slate-200" />
+                            <div className="w-full h-px border-t border-dashed border-slate-200" />
+                            <div className="w-full h-px border-t border-dashed border-slate-200" />
+                            <div className="w-full h-px border-t border-dashed border-slate-200" />
+                            <div className="w-full h-px bg-slate-200" />
+                        </div>
+
+                        {/* Bars */}
+                        <div className="flex-1 flex justify-between items-end h-[calc(100%-24px)] ml-8 z-10">
+                            {[
+                                { time: '08:00', value: 25 },
+                                { time: '09:00', value: 60 },
+                                { time: '10:00', value: 40 },
+                                { time: '11:00', value: 75 },
+                                { time: '12:00', value: 50 },
+                                { time: '13:00', value: 90 },
+                                { time: '14:00', value: 35 },
+                            ].map((bar, i) => (
+                                <div key={i} className="flex flex-col items-center gap-2 w-full">
+                                    <div className="w-full max-w-[32px] bg-primary rounded-t-md hover:bg-primary/80 transition-colors cursor-pointer relative group" style={{ height: `${bar.value}%` }}>
+                                        {/* Tooltip */}
+                                        <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] font-bold py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
+                                            {(bar.value / 100 * 20).toFixed(0)} reports
+                                        </div>
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{bar.time}</span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
@@ -241,9 +188,9 @@ export default function DispatchDashboardPage() {
                 <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6">
                     <h3 className="text-sm font-bold text-slate-800 mb-6">Delivery Methods</h3>
                     <div className="grid grid-cols-2 gap-4">
-                        {(Object.keys(methodIcons) as ApiDeliveryMethod[]).map((method) => {
+                        {(Object.keys(methodIcons) as DeliveryMethod[]).map((method) => {
                             const m = methodIcons[method];
-                            const count = reports.filter((r) =>
+                            const count = mockDispatchReports.filter((r) =>
                                 r.deliveryMethods.includes(method)
                             ).length;
                             return (
@@ -271,8 +218,8 @@ export default function DispatchDashboardPage() {
                 {/* Toolbar */}
                 <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-b border-slate-100 bg-slate-50/30 gap-4">
                     <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-                        {statusOptions.map((status) => {
-                            const count = status === "All" ? reports.length : reports.filter((r) => r.status === status).length;
+                        {["All", "PENDING", "DELIVERED", "FAILED"].map((status) => {
+                            const count = status === "All" ? mockDispatchReports.length : mockDispatchReports.filter((r) => r.status === status).length;
                             return (
                                 <button
                                     key={status}
@@ -308,26 +255,20 @@ export default function DispatchDashboardPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={7} className="text-center py-16 text-slate-400 text-sm">
-                                        Loading dispatch reports...
-                                    </td>
-                                </tr>
-                            ) : paginated.length === 0 ? (
+                            {paginated.length === 0 ? (
                                 <tr>
                                     <td colSpan={7} className="text-center py-16 text-slate-400 text-sm">
                                         No reports found.
                                     </td>
                                 </tr>
                             ) : (
-                                paginated.map((report) => (
+                                paginated.map((report: DispatchReport) => (
                                     <tr key={report.id} className="border-b border-slate-50 last:border-0 bg-white hover:bg-slate-50/50 transition-colors">
 
                                         {/* Report ID */}
                                         <td className="px-6 py-4">
                                             <span className="font-mono text-[13px] font-bold text-slate-700">
-                                                {formatDisplayId(report.reportId, "REP")}
+                                                {report.reportId}
                                             </span>
                                         </td>
 
@@ -375,7 +316,7 @@ export default function DispatchDashboardPage() {
                                         {/* Actions */}
                                         <td className="px-6 py-4 text-right">
                                             <button
-                                                onClick={() => router.push(`/dispatch/authorized-reports/${encodeURIComponent(report.reportId)}`)}
+                                                onClick={() => router.push(`/dispatch/authorized-reports`)}
                                                 className="px-4 py-2 text-xs font-bold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors shadow-sm shadow-primary/30"
                                             >
                                                 View Report

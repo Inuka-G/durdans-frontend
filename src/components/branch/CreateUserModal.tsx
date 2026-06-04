@@ -5,27 +5,48 @@ import { useState } from "react";
 interface CreateUserModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onSave?: (userData: any) => void;
 }
 
-export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProps) {
+export default function CreateUserModal({ isOpen, onClose, onSave }: CreateUserModalProps) {
     const [isAccountActive, setIsAccountActive] = useState(true);
-    const [selectedRoles, setSelectedRoles] = useState<string[]>(["Phlebotomist", "MLT (Medical Lab Technician)", "Lab Supervisor"]);
+    const [selectedRole, setSelectedRole] = useState<string>("");
+    const [formData, setFormData] = useState({
+        fullName: "",
+        email: "",
+        phone: "",
+        username: "",
+    });
 
     if (!isOpen) return null;
 
-    const toggleRole = (role: string) => {
-        setSelectedRoles(prev =>
-            prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role]
-        );
+    const handleRoleChange = (role: string) => {
+        setSelectedRole(role);
+    };
+
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSave = () => {
+        if (onSave) {
+            onSave({
+                ...formData,
+                role: selectedRole,
+                isActive: isAccountActive
+            });
+        }
+        onClose();
     };
 
     const roleOptions = [
-        "Front Desk Officer",
-        "Billing Officer",
-        "Phlebotomist",
-        "Lab Receptionist",
-        "MLT (Medical Lab Technician)",
-        "Lab Supervisor"
+        "FRONT_DESK",
+        "BILLING",
+        "PHLEBOTOMIST",
+        "LAB_RECEPTIONIST",
+        "LAB_TECHNICIAN",
+        "LAB_SUPERVISOR"
     ];
 
     return (
@@ -67,6 +88,9 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
                                 <label className="text-[11px] font-extrabold text-[#64748b] uppercase tracking-widest block mb-2">FULL NAME</label>
                                 <input
                                     type="text"
+                                    name="fullName"
+                                    value={formData.fullName}
+                                    onChange={handleInputChange}
                                     placeholder="e.g. Dr. Maithree Perera"
                                     className="w-full bg-white border border-[#e2e8f0] text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1] transition-all placeholder:text-[#cbd5e1] placeholder:font-medium text-[14px]"
                                 />
@@ -77,6 +101,9 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
                                     <label className="text-[11px] font-extrabold text-[#64748b] uppercase tracking-widest block mb-2">EMAIL ADDRESS</label>
                                     <input
                                         type="email"
+                                        name="email"
+                                        value={formData.email}
+                                        onChange={handleInputChange}
                                         placeholder="m.perera@durdans.com"
                                         className="w-full bg-white border border-[#e2e8f0] text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1] transition-all placeholder:text-[#cbd5e1] placeholder:font-medium text-[14px]"
                                     />
@@ -85,6 +112,9 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
                                     <label className="text-[11px] font-extrabold text-[#64748b] uppercase tracking-widest block mb-2">PHONE NUMBER</label>
                                     <input
                                         type="tel"
+                                        name="phone"
+                                        value={formData.phone}
+                                        onChange={handleInputChange}
                                         placeholder="+94 77 123 4567"
                                         className="w-full bg-white border border-[#e2e8f0] text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1] transition-all placeholder:text-[#cbd5e1] placeholder:font-medium text-[14px]"
                                     />
@@ -96,6 +126,9 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
                                     <label className="text-[11px] font-extrabold text-[#64748b] uppercase tracking-widest block mb-2">USERNAME</label>
                                     <input
                                         type="text"
+                                        name="username"
+                                        value={formData.username}
+                                        onChange={handleInputChange}
                                         placeholder="mperera_lab"
                                         className="w-full bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1] transition-all placeholder:text-[#cbd5e1] placeholder:font-medium text-[14px]"
                                     />
@@ -138,14 +171,14 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
 
                         <div className="space-y-3">
                             {roleOptions.map((role) => {
-                                const isSelected = selectedRoles.includes(role);
+                                const isSelected = selectedRole === role;
                                 return (
                                     <div
                                         key={role}
-                                        onClick={() => toggleRole(role)}
+                                        onClick={() => handleRoleChange(role)}
                                         className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all ${isSelected
-                                                ? "bg-[#f8fafc] border-[#1277E1] shadow-[0_0_0_1px_rgba(18,119,225,1)]"
-                                                : "bg-white border-[#e2e8f0] hover:bg-[#f8fafc] hover:border-[#cbd5e1]"
+                                            ? "bg-[#f8fafc] border-[#1277E1] shadow-[0_0_0_1px_rgba(18,119,225,1)]"
+                                            : "bg-white border-[#e2e8f0] hover:bg-[#f8fafc] hover:border-[#cbd5e1]"
                                             }`}
                                     >
                                         <div className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${isSelected ? "bg-[#1277E1]" : "bg-white border-2 border-[#cbd5e1]"
@@ -172,7 +205,10 @@ export default function CreateUserModal({ isOpen, onClose }: CreateUserModalProp
                     >
                         Cancel
                     </button>
-                    <button className="flex items-center justify-center gap-2 bg-[#1277E1] hover:bg-blue-600 text-white px-8 py-3 rounded-xl font-bold transition-colors shadow-sm active:scale-95 text-[14px]">
+                    <button
+                        onClick={handleSave}
+                        className="flex items-center justify-center gap-2 bg-[#1277E1] hover:bg-blue-600 text-white px-8 py-3 rounded-xl font-bold transition-colors shadow-sm active:scale-95 text-[14px]"
+                    >
                         <span className="material-icons text-[18px]">save</span>
                         Save User
                     </button>

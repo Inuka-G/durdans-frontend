@@ -7,12 +7,12 @@ interface ViewEditUserModalProps {
     onClose: () => void;
     mode: 'view' | 'edit';
     userData: {
-        id: string;
+        id?: string;
         fullName: string;
         email: string;
-        roles: string[];
-        status: "ACTIVE" | "DISABLED";
-        phone?: string;
+        role: string;
+        isActive: boolean;
+        phone: string;
         username?: string;
     } | null;
     onSave?: (updatedData: any) => void;
@@ -20,22 +20,22 @@ interface ViewEditUserModalProps {
 
 export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onSave }: ViewEditUserModalProps) {
     const [isAccountActive, setIsAccountActive] = useState(true);
-    const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+    const [selectedRole, setSelectedRole] = useState<string>("");
     const [formData, setFormData] = useState({
         fullName: "",
         email: "",
-        phone: "+94 77 123 4567", // Mock default
+        phone: "",
         username: "",
     });
 
     useEffect(() => {
         if (userData && isOpen) {
-            setIsAccountActive(userData.status === 'ACTIVE');
-            setSelectedRoles(userData.roles || []);
+            setIsAccountActive(userData.isActive);
+            setSelectedRole(userData.role || "");
             setFormData({
                 fullName: userData.fullName || "",
                 email: userData.email || "",
-                phone: userData.phone || "+94 77 123 4567",
+                phone: userData.phone || "",
                 username: userData.username || userData.email.split('@')[0],
             });
         }
@@ -45,23 +45,21 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
 
     const isEdit = mode === 'edit';
 
-    const toggleRole = (role: string) => {
+    const handleRoleChange = (role: string) => {
         if (!isEdit) return;
-        setSelectedRoles(prev =>
-            prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role]
-        );
+        setSelectedRole(role);
     };
 
     const roleOptions = [
-        "Front Desk Officer",
-        "Billing Officer",
-        "Phlebotomist",
-        "Lab Receptionist",
-        "MLT (Medical Lab Technician)",
-        "Lab Supervisor",
-        "Senior Pathologist",
-        "Branch Head",
-        "Data Entry Clerk"
+        "FRONT_DESK",
+        "BILLING",
+        "PHLEBOTOMIST",
+        "LAB_RECEPTIONIST",
+        "LAB_TECHNICIAN",
+        "LAB_SUPERVISOR",
+        "PATHOLOGIST",
+        "BRANCH_HEAD",
+        "DATA_ENTRY"
     ];
 
     const handleSave = () => {
@@ -69,8 +67,8 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
             onSave({
                 ...userData,
                 ...formData,
-                roles: selectedRoles,
-                status: isAccountActive ? 'ACTIVE' : 'DISABLED'
+                role: selectedRole,
+                isActive: isAccountActive
             });
         }
         onClose();
@@ -92,7 +90,7 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
                                 {isEdit ? 'Edit User Details' : 'User Profile Details'}
                             </h2>
                             <p className="text-[13px] font-medium text-[#64748b]">
-                                {isEdit ? `Modifying settings for ${userData.id}` : `Viewing information for ${userData.id}`}
+                                {isEdit ? `Modifying settings for ${userData.id || userData.email}` : `Viewing information for ${userData.id || userData.email}`}
                             </p>
                         </div>
                     </div>
@@ -123,8 +121,8 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
                                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                                     readOnly={!isEdit}
                                     className={`w-full border text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none transition-all text-[14px] ${isEdit
-                                            ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
-                                            : "bg-[#f8fafc] border-transparent cursor-default"
+                                        ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
+                                        : "bg-[#f8fafc] border-transparent cursor-default"
                                         }`}
                                 />
                             </div>
@@ -138,8 +136,8 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
                                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                         readOnly={!isEdit}
                                         className={`w-full border text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none transition-all text-[14px] ${isEdit
-                                                ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
-                                                : "bg-[#f8fafc] border-transparent cursor-default"
+                                            ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
+                                            : "bg-[#f8fafc] border-transparent cursor-default"
                                             }`}
                                     />
                                 </div>
@@ -151,8 +149,8 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
                                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                                         readOnly={!isEdit}
                                         className={`w-full border text-[#0f172a] font-bold py-3 px-4 rounded-xl focus:outline-none transition-all text-[14px] ${isEdit
-                                                ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
-                                                : "bg-[#f8fafc] border-transparent cursor-default"
+                                            ? "bg-white border-[#e2e8f0] focus:ring-2 focus:ring-[#1277E1]/20 focus:border-[#1277E1]"
+                                            : "bg-[#f8fafc] border-transparent cursor-default"
                                             }`}
                                     />
                                 </div>
@@ -200,17 +198,17 @@ export default function ViewEditUserModal({ isOpen, onClose, mode, userData, onS
 
                         <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
                             {roleOptions.map((role) => {
-                                const isSelected = selectedRoles.includes(role);
+                                const isSelected = selectedRole === role;
                                 // Hide unselected roles in View mode to clean up the UI
                                 if (!isEdit && !isSelected) return null;
 
                                 return (
                                     <div
                                         key={role}
-                                        onClick={() => toggleRole(role)}
+                                        onClick={() => handleRoleChange(role)}
                                         className={`flex items-center gap-4 p-4 rounded-xl border transition-all ${isSelected
-                                                ? (isEdit ? "bg-[#f8fafc] border-[#1277E1] shadow-[0_0_0_1px_rgba(18,119,225,1)] cursor-pointer" : "bg-[#eff6ff] border-[#bfdbfe] cursor-default")
-                                                : "bg-white border-[#e2e8f0] hover:bg-[#f8fafc] hover:border-[#cbd5e1] cursor-pointer"
+                                            ? (isEdit ? "bg-[#f8fafc] border-[#1277E1] shadow-[0_0_0_1px_rgba(18,119,225,1)] cursor-pointer" : "bg-[#eff6ff] border-[#bfdbfe] cursor-default")
+                                            : "bg-white border-[#e2e8f0] hover:bg-[#f8fafc] hover:border-[#cbd5e1] cursor-pointer"
                                             }`}
                                     >
                                         <div className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${isSelected ? "bg-[#1277E1]" : "bg-white border-2 border-[#cbd5e1]"

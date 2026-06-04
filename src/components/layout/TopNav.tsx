@@ -6,29 +6,6 @@ import { useEffect, useState } from "react";
 import { getMetadata, NavItem } from "@/lib/api";
 import { usePathname } from "next/navigation";
 
-const NAV_ORDER: Record<string, number> = {
-    "/dashboard": 10,
-    "/orders-billing": 20,
-    "/phlebotomy": 30,
-    "/lab-reception": 40,
-    "/lab-testing": 50,
-    "/lab-supervision": 60,
-    "/pathology": 70,
-    "/report-dispatch": 80,
-};
-
-const sortNavItems = (items: NavItem[]) =>
-    [...items].sort((a, b) => {
-        const aOrder = NAV_ORDER[a.linkUrl] ?? Number.MAX_SAFE_INTEGER;
-        const bOrder = NAV_ORDER[b.linkUrl] ?? Number.MAX_SAFE_INTEGER;
-
-        if (aOrder !== bOrder) {
-            return aOrder - bOrder;
-        }
-
-        return 0;
-    });
-
 export default function TopNav() {
     const { logout, user } = useAuth();
     const pathname = usePathname();
@@ -45,7 +22,6 @@ export default function TopNav() {
         "/lab-supervision": "/verification/pending",
         "/pathology": "/clinical/worklist",
         "/report-dispatch": "/dispatch/dashboard",
-        "/orders-billing": "/orders-billing/create-order",
     };
 
     // Module prefix for active-tab highlighting
@@ -63,58 +39,6 @@ export default function TopNav() {
 
     const resolveUrl = (url: string) => URL_MAP[url] || url;
 
-    const getNavLabel = (item: NavItem) => {
-        if (item.linkUrl === "/lab-supervision") {
-            return "Lab Supervisor";
-        }
-
-        if (item.linkUrl === "/pathology") {
-            return "Pathologist";
-        }
-
-        return item.displayText;
-    };
-
-    const getRoleTitle = () => {
-        if (pathname.startsWith("/verification")) {
-            return "Lab Supervisor";
-        }
-
-        if (pathname.startsWith("/clinical")) {
-            return "Pathologist";
-        }
-
-        if (pathname.startsWith("/branch")) {
-            return "Admin";
-        }
-
-        if (pathname.startsWith("/superadmin")) {
-            return "Super Admin";
-        }
-
-        return userName;
-    };
-
-    const getRoleSubtitle = () => {
-        if (pathname.startsWith("/verification")) {
-            return "Verification";
-        }
-
-        if (pathname.startsWith("/clinical")) {
-            return "Clinical Approval";
-        }
-
-        if (pathname.startsWith("/branch")) {
-            return "Branch Admin";
-        }
-
-        if (pathname.startsWith("/superadmin")) {
-            return "Super Admin";
-        }
-
-        return "Active User";
-    };
-
     const isActive = (url: string) => {
         const resolved = resolveUrl(url);
         // Find the module prefix for this link
@@ -127,7 +51,7 @@ export default function TopNav() {
         async function loadMetadata() {
             try {
                 const metadata = await getMetadata();
-                setNavItems(sortNavItems(metadata.navItems));
+                setNavItems(metadata.navItems);
             } catch (error) {
                 console.error("Failed to load metadata", error);
                 // Fallback
@@ -137,7 +61,7 @@ export default function TopNav() {
             }
         }
         loadMetadata();
-    }, [pathname]);
+    }, []);
 
     return (
         <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50">
@@ -164,7 +88,7 @@ export default function TopNav() {
                                         }`}
                                     href={href}
                                 >
-                                    {getNavLabel(item)}
+                                    {item.displayText}
                                 </Link>
                             );
                         })}
@@ -174,8 +98,8 @@ export default function TopNav() {
                     <button onClick={logout} className="text-sm text-slate-500 hover:text-primary transition-colors">Logout</button>
                     <div className="flex items-center gap-3 ml-2 pl-4 border-l border-slate-200">
                         <div className="text-right hidden sm:block">
-                            <p className="text-sm font-semibold leading-none">{userName}</p>
-                            <p className="text-xs text-slate-500">{getRoleTitle()} • {getRoleSubtitle()}</p>
+                            <p className="text-sm font-semibold leading-none">{pathname.startsWith("/branch") ? "Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : userName}</p>
+                            <p className="text-xs text-slate-500">{pathname.startsWith("/branch") ? "Branch Admin" : pathname.startsWith("/superadmin") ? "Super Admin" : "Active User"}</p>
                         </div>
                         <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold ring-2 ring-primary/10">
                             {userName.charAt(0).toUpperCase()}

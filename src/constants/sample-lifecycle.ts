@@ -1,5 +1,6 @@
 import type {
-    Priority, SampleStatus, Sample, AccessioningLogEntry, QCRun, Instrument, TestResult,
+    Priority, SampleStatus, Sample, CollectionHistoryEntry, LabelItem,
+    Supply, AccessioningLogEntry, QCRun, Instrument, TestResult,
     BarcodeSearchResult, PendingVerificationSample, InstrumentBatch,
     ValidationSample, DispatchReport, DeliveryRecord, FailedDelivery
 } from '@/types/sample-lifecycle';
@@ -16,7 +17,6 @@ export const PRIORITY_COLORS: Record<Priority, string> = {
 
 export const SAMPLE_STATUS_COLORS: Record<string, string> = {
     PENDING_COLLECTION: 'bg-slate-100 text-slate-600',
-    RECOLLECTION_REQUIRED: 'bg-orange-100 text-orange-700',
     COLLECTED: 'bg-blue-100 text-blue-700',
     IN_TRANSIT: 'bg-cyan-100 text-cyan-700',
     RECEIVED_AT_LAB: 'bg-indigo-100 text-indigo-700',
@@ -79,6 +79,31 @@ export const MOCK_PHLEBOTOMY_WORKLIST: Sample[] = [
     { id: 's4', sampleId: 'S-90234', orderId: 'ORD-55213', patient: { id: 'p4', pid: 'DH-39801', name: 'Sandya Fernando', age: 35, gender: 'F' }, testType: 'Thyroid Panel (T3/T4/TSH)', testCodes: ['T3', 'T4', 'TSH'], priority: 'NORMAL', status: 'PENDING_COLLECTION', tubeTypes: ['SST_GOLD'], waitTimeMinutes: 60 },
     { id: 's5', sampleId: 'S-90235', orderId: 'ORD-55214', patient: { id: 'p5', pid: 'DH-39021', name: 'Ruwan Jayawardena', age: 71, gender: 'M', wardRoom: 'Ward 5A — Bed 8' }, testType: 'Blood Culture', testCodes: ['Blood Culture'], priority: 'STAT', status: 'PENDING_COLLECTION', tubeTypes: ['HEPARIN_GREEN'], waitTimeMinutes: 12 },
     { id: 's6', sampleId: 'S-90236', orderId: 'ORD-55215', patient: { id: 'p6', pid: 'DH-41091', name: 'Dilini Wickremasinghe', age: 28, gender: 'F' }, testType: 'Urine Culture', testCodes: ['Urine Culture'], priority: 'NORMAL', status: 'PENDING_COLLECTION', tubeTypes: ['URINE_YELLOW'], waitTimeMinutes: 35 },
+];
+
+export const MOCK_COLLECTION_HISTORY: CollectionHistoryEntry[] = [
+    { id: 'h1', sampleId: 'S-90001', patientName: 'Mohamed Shafi', pid: 'DH-40281', testCodes: ['FBC', 'CRP', 'ESR'], priority: 'URGENT', status: 'COLLECTED', collectedAt: '08:30 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 18 },
+    { id: 'h2', sampleId: 'S-90002', patientName: 'Kumari Jayawardena', pid: 'DH-40392', testCodes: ['Lipid', 'HbA1c'], priority: 'NORMAL', status: 'COLLECTED', collectedAt: '08:45 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 22 },
+    { id: 'h3', sampleId: 'S-90003', patientName: 'Nimal Perera', pid: 'DH-40102', testCodes: ['Serum Electrolytes'], priority: 'NORMAL', status: 'REJECTED', collectedAt: '09:15 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 0 },
+    { id: 'h4', sampleId: 'S-90004', patientName: 'Aruna De Silva', pid: 'DH-40531', testCodes: ['Troponin I', 'UAE'], priority: 'URGENT', status: 'COLLECTED', collectedAt: '09:45 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 14 },
+    { id: 'h5', sampleId: 'S-90005', patientName: 'Ruwan Jayawardena', pid: 'DH-39021', testCodes: ['Blood Culture'], priority: 'STAT', status: 'IN_TRANSIT', collectedAt: '09:30 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 10 },
+    { id: 'h6', sampleId: 'S-90006', patientName: 'Dilini W.', pid: 'DH-41091', testCodes: ['Urine Culture'], priority: 'NORMAL', status: 'COLLECTED', collectedAt: '09:10 AM', collectedBy: 'Dr. Aritha Perera', waitTime: 10 },
+];
+
+export const MOCK_LABELS: LabelItem[] = [
+    { id: 'l1', sampleId: 'S-90231', patientName: 'Mohamed Shafi', pid: 'DH-40281', testCodes: ['FBC', 'CRP'], tubeType: 'EDTA Purple', tubeColor: 'bg-purple-500', collectedAt: '08:30 AM', printCount: 2 },
+    { id: 'l2', sampleId: 'S-90232', patientName: 'Kumari Jayawardena', pid: 'DH-40392', testCodes: ['Lipid', 'HbA1c'], tubeType: 'SST Gold', tubeColor: 'bg-yellow-400', collectedAt: '08:45 AM', printCount: 1 },
+    { id: 'l3', sampleId: 'S-90233', patientName: 'Nimal Perera', pid: 'DH-40102', testCodes: ['Troponin I'], tubeType: 'EDTA Lavender', tubeColor: 'bg-purple-300', collectedAt: '09:00 AM', printCount: 1 },
+    { id: 'l4', sampleId: 'S-90234', patientName: 'Ruwan Jayawardena', pid: 'DH-39021', testCodes: ['Blood Culture'], tubeType: 'Heparin Green', tubeColor: 'bg-green-500', collectedAt: '09:30 AM', printCount: 1 },
+];
+
+export const MOCK_SUPPLIES: Supply[] = [
+    { id: 'sp1', name: 'EDTA Tubes (Purple)', category: 'Collection Tubes', tubeColor: 'bg-purple-500', currentStock: 120, minStock: 50, maxStock: 500, unit: 'tubes', lastRestocked: '2023-10-20', expiryDate: '2024-06-15' },
+    { id: 'sp2', name: 'SST Tubes (Gold)', category: 'Collection Tubes', tubeColor: 'bg-yellow-400', currentStock: 30, minStock: 50, maxStock: 500, unit: 'tubes', lastRestocked: '2023-10-18', expiryDate: '2024-05-30' },
+    { id: 'sp3', name: 'Citrate Tubes (Blue)', category: 'Collection Tubes', tubeColor: 'bg-blue-400', currentStock: 200, minStock: 50, maxStock: 500, unit: 'tubes', lastRestocked: '2023-10-22', expiryDate: '2024-08-10' },
+    { id: 'sp4', name: 'Nitrile Gloves (M)', category: 'PPE', currentStock: 450, minStock: 100, maxStock: 1000, unit: 'pairs', lastRestocked: '2023-10-19', expiryDate: '2025-01-01' },
+    { id: 'sp5', name: 'Alcohol Swabs', category: 'Consumables', currentStock: 15, minStock: 100, maxStock: 2000, unit: 'packs', lastRestocked: '2023-10-15', expiryDate: '2024-12-01' },
+    { id: 'sp6', name: 'Butterfly Needles (21G)', category: 'Needles', currentStock: 85, minStock: 50, maxStock: 500, unit: 'units', lastRestocked: '2023-10-21', expiryDate: '2024-09-15' },
 ];
 
 // ==========================================

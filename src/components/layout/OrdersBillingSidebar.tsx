@@ -5,13 +5,16 @@ import { usePathname } from "next/navigation";
 // ── Orders & Billing nav items ──────────────────────────────────────────────
 
 const ordersBillingItems = [
+    { name: "Orders Dashboard", icon: "receipt_long", href: "/orders-billing", iconColor: "text-indigo-600", iconBg: "bg-indigo-100" },
     { name: "Create Order", icon: "add_shopping_cart", href: "/orders-billing/create-order", iconColor: "text-emerald-600", iconBg: "bg-emerald-100" },
     { name: "All Orders", icon: "list_alt", href: "/orders-billing/orders", iconColor: "text-sky-600", iconBg: "bg-sky-100" },
     { name: "Bills & Payments", icon: "payments", href: "/orders-billing/bills", iconColor: "text-amber-600", iconBg: "bg-amber-100" },
+    { name: "Payment History", icon: "history", href: "/orders-billing/payment-history", iconColor: "text-cyan-600", iconBg: "bg-cyan-100" },
 ];
 
 const reportsItems = [
     { name: "Revenue Analysis", icon: "trending_up", href: "/orders-billing/revenue-analysis", iconColor: "text-rose-600", iconBg: "bg-rose-100" },
+    { name: "Tax Invoices", icon: "description", href: "/orders-billing/tax-invoices", iconColor: "text-orange-600", iconBg: "bg-orange-100" },
 ];
 
 export default function OrdersBillingSidebar() {

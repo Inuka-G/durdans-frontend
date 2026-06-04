@@ -1,77 +1,8 @@
 "use client";
-
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { getPatientOrders } from "@/lib/api";
-import { getOrderStatusColor, PAYMENT_STATUS_COLORS } from "@/constants/orders-billing";
 import { usePatient } from "../../PatientProvider";
-
-type PatientOrderRow = {
-    id: string;
-    orderId: string;
-    orderDate?: string | null;
-    status?: string | null;
-    paymentStatus?: string | null;
-    tests?: Array<{
-        testCode?: string | null;
-        testName?: string | null;
-    }>;
-};
-
-const formatDateTime = (value?: string | null) => {
-    if (!value) return "-";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-
-    return date.toLocaleString("en-LK", {
-        year: "numeric",
-        month: "short",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-};
-
-const formatLabel = (value?: string | null) => {
-    return value ? value.replace(/_/g, " ") : "-";
-};
 
 export default function PatientOrdersTab() {
     const { patient } = usePatient();
-    const [orders, setOrders] = useState<PatientOrderRow[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
-
-    useEffect(() => {
-        let active = true;
-        const patientCode = patient?.patientCode || patient?.id;
-
-        if (!patientCode) {
-            setLoading(false);
-            return;
-        }
-
-        const loadOrders = async () => {
-            try {
-                setLoading(true);
-                setError("");
-                const response = await getPatientOrders(patientCode, 0, 50);
-                if (!active) return;
-                setOrders(response?.content ?? []);
-            } catch (loadError) {
-                console.error("Failed to load patient orders", loadError);
-                if (active) setError("Could not load this patient's orders.");
-            } finally {
-                if (active) setLoading(false);
-            }
-        };
-
-        void loadOrders();
-
-        return () => {
-            active = false;
-        };
-    }, [patient?.id, patient?.patientCode]);
 
     if (!patient) return null;
 
@@ -82,13 +13,10 @@ export default function PatientOrdersTab() {
                     <span className="material-icons text-primary text-xl">list_alt</span>
                     Test Orders History
                 </h3>
-                <Link
-                    href="/orders-billing/create-order"
-                    className="bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2 transition-colors"
-                >
+                <button className="bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2 transition-colors">
                     <span className="material-icons text-sm">add</span>
                     Create New Order
-                </Link>
+                </button>
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -103,75 +31,81 @@ export default function PatientOrdersTab() {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {loading ? (
-                            <tr>
-                                <td colSpan={6} className="px-6 py-10 text-center text-sm text-slate-400">
-                                    Loading patient orders...
-                                </td>
-                            </tr>
-                        ) : error ? (
-                            <tr>
-                                <td colSpan={6} className="px-6 py-10 text-center text-sm text-red-500">
-                                    {error}
-                                </td>
-                            </tr>
-                        ) : orders.length === 0 ? (
-                            <tr>
-                                <td colSpan={6} className="px-6 py-10 text-center text-sm text-slate-400">
-                                    No test orders found for this patient.
-                                </td>
-                            </tr>
-                        ) : (
-                            orders.map((order) => (
-                                <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-6 py-4 font-semibold text-primary text-sm whitespace-nowrap">
-                                        {order.orderId}
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-slate-600 whitespace-nowrap">
-                                        {formatDateTime(order.orderDate)}
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex flex-wrap gap-1">
-                                            {(order.tests ?? []).length === 0 ? (
-                                                <span className="text-xs text-slate-400">No tests listed</span>
-                                            ) : (
-                                                (order.tests ?? []).map((test, index) => (
-                                                    <span
-                                                        key={`${order.id}-${test.testCode ?? index}`}
-                                                        className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200"
-                                                    >
-                                                        {test.testName || test.testCode || "Unknown test"}
-                                                    </span>
-                                                ))
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4 text-center">
-                                        <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider ${getOrderStatusColor(order.status ?? "")}`}>
-                                            {formatLabel(order.status)}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-center">
-                                        <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider ${PAYMENT_STATUS_COLORS[order.paymentStatus ?? "PENDING"] ?? PAYMENT_STATUS_COLORS.PENDING}`}>
-                                            {formatLabel(order.paymentStatus ?? "PENDING")}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-right">
-                                        <Link
-                                            className="text-primary hover:text-primary/80 text-sm font-bold flex items-center justify-end gap-1"
-                                            href={`/orders-billing/orders/${order.id}`}
-                                        >
-                                            View Order <span className="material-icons text-sm">open_in_new</span>
-                                        </Link>
-                                    </td>
-                                </tr>
-                            ))
-                        )}
+                        {/* Mock Data based on HTML template */}
+                        <tr className="hover:bg-slate-50/50 transition-colors">
+                            <td className="px-6 py-4 font-semibold text-primary text-sm whitespace-nowrap">ORD-2023-1001</td>
+                            <td className="px-6 py-4 text-sm text-slate-600 whitespace-nowrap">24 Oct 2023, 09:15 AM</td>
+                            <td className="px-6 py-4">
+                                <div className="flex flex-wrap gap-1">
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">FBC</span>
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">Lipid Profile</span>
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">HbA1c</span>
+                                </div>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-blue-50 text-blue-600 border-blue-100">Completed</span>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-green-50 text-green-600 border-green-100">PAID</span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                                <a className="text-primary hover:text-primary/80 text-sm font-bold flex items-center justify-end gap-1" href="#">
+                                    View Order <span className="material-icons text-sm">open_in_new</span>
+                                </a>
+                            </td>
+                        </tr>
+                        <tr className="hover:bg-slate-50/50 transition-colors">
+                            <td className="px-6 py-4 font-semibold text-primary text-sm whitespace-nowrap">ORD-2023-1002</td>
+                            <td className="px-6 py-4 text-sm text-slate-600 whitespace-nowrap">25 Oct 2023, 10:30 AM</td>
+                            <td className="px-6 py-4">
+                                <div className="flex flex-wrap gap-1">
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">Urine Full Report</span>
+                                </div>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-amber-50 text-amber-600 border-amber-100">Sample Collected</span>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-slate-50 text-slate-600 border-slate-100">DUE</span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                                <a className="text-primary hover:text-primary/80 text-sm font-bold flex items-center justify-end gap-1" href="#">
+                                    View Order <span className="material-icons text-sm">open_in_new</span>
+                                </a>
+                            </td>
+                        </tr>
+                        <tr className="hover:bg-slate-50/50 transition-colors">
+                            <td className="px-6 py-4 font-semibold text-primary text-sm whitespace-nowrap">ORD-2023-1005</td>
+                            <td className="px-6 py-4 text-sm text-slate-600 whitespace-nowrap">Today, 08:45 AM</td>
+                            <td className="px-6 py-4">
+                                <div className="flex flex-wrap gap-1">
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">ESR</span>
+                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] border border-slate-200">Dengue NS1 Antigen</span>
+                                </div>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-indigo-50 text-indigo-600 border-indigo-100">Created</span>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                                <span className="px-2.5 py-1 text-[10px] font-bold uppercase rounded tracking-wider border bg-orange-50 text-orange-600 border-orange-100">PARTIAL</span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                                <a className="text-primary hover:text-primary/80 text-sm font-bold flex items-center justify-end gap-1" href="#">
+                                    View Order <span className="material-icons text-sm">open_in_new</span>
+                                </a>
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
             <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-                <p className="text-xs text-slate-500">Showing {orders.length} order{orders.length === 1 ? "" : "s"}</p>
+                <p className="text-xs text-slate-500">Showing 3 of 12 orders</p>
+                <div className="flex gap-2">
+                    <button className="px-3 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-50" disabled>Previous</button>
+                    <button className="px-3 py-1 text-xs bg-primary text-white rounded hover:bg-primary/90">1</button>
+                    <button className="px-3 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50">2</button>
+                    <button className="px-3 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50">Next</button>
+                </div>
             </div>
         </div>
     );

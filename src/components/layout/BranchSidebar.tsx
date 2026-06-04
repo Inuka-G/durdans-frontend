@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 const menuItems = [
     { name: "Dashboard", icon: "grid_view", href: "/branch" },
     { name: "User Management", icon: "people", href: "/branch/users" },
+    { name: "Test Management", icon: "science", href: "/branch/tests" },
     { name: "Branch Reports", icon: "insert_chart", href: "/branch/reports" },
     { name: "Activity Logs", icon: "history", href: "/branch/activity-logs" },
 ];
